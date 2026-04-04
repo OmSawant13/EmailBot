@@ -7,8 +7,8 @@ const firebaseConfig = {
     projectId: "email-355ad",
     storageBucket: "email-355ad.firebasestorage.app",
     messagingSenderId: "226302234016",
-    appId: "1:226302234016:web:5d3282d0c0bb9db87628c5",
-    measurementId: "G-4YE6MNKPJY"
+    appId: "1:226302234016:web:70dd2059c43008cb7628c5",
+    measurementId: "G-2NXPFG41DV"
 };
 
 const app = initializeApp(firebaseConfig);
