@@ -1,21 +1,32 @@
-# 📧 Email AI Agent (EmailBot)
+# 📧 EmailBot: The "Infinite Intelligence" Drafting Suite 🛡️👔✨
 
-**EmailBot** is a high-performance, "Infinite Intelligence" email drafting assistant. It bridges the gap between colloquial thoughts and professional communication by leveraging a hybrid AI architecture (Google Gemini + Local Ollama LLMs). 
+**EmailBot** represents the next generation of professional communication. It is an **Elite Multi-Agent Drafting Engine** designed to bridge the gap between human intent and executive-level delivery. By orchestrating multiple LLMs in a recursive "Drafter-Auditor" chain, EmailBot ensures every email is architecturally perfect, professionally toned, and contextually rich.
 
-Whether you are a student emailing a khadoos professor or a professional negotiating with a client, EmailBot understands your **intent** and **language** (English/Hinglish) to deliver perfect drafts.
+---
+
+## 🧠 Why "Elite"?—The Multi-Agent Architecture
+
+Unlike standard AI prompts that often fail or hallucinate, EmailBot uses a **3+2 Recursive Pipeline** for 100% demo-ready reliability:
+
+### ⚙️ Generation Pipeline (3 Agents)
+1. **The Drafter**: Synthesizes your situation and uploaded context (PDF/TXT) into a raw professional body.
+2. **The Refiner**: Polishes the draft, ensuring the tone matches your selected persona (Friendly, Formal, etc.).
+3. **The Auditor**: A final quality controller that removes placeholders and ensures structural integrity.
+
+### 🛡️ Refinement Engine (2 Agents + Hard-Guard)
+*   **The Master Editor**: Integrates your manual prompts (*"make it more technical"*, *"add bullet points"*) without losing the original context.
+*   **The Continuity Auditor**: Reconstructs the email if the AI returns fragments, ensuring your core message is never deleted.
+*   **Continuity Hard-Guard**: A Javascript-level verification layer that prevents "dumb" AI responses from reaching the UI.
 
 ---
 
 ## ✨ Key Features
 
-- **🧠 Infinite Intelligence:** Advanced meta-prompting that distinguishes between user instructions (*"bada likhna"*, *"politely bolo"*) and the actual email content.
-- **🇮🇳 Hinglish Master Mode:** Native support for conversational Hinglish prompts (e.g., *"meko bukhar hai, manager ko chutti ke liye mail bhej"*).
-- **🛡️ Multi-Model AI Chain:** 
-  - **Primary:** Google Gemini 1.5 Flash (Cloud).
-  - **Local Fallback:** Ollama Chain (`llama3.3`, `llama3`, `llama3.2`) for quota-free, private intelligence.
-- **⚡ Smart Formatting:** Built-in "Anti-Hard-Wrap" engine ensures emails flow naturally without mid-sentence breaks.
-- **📧 Secure Gmail Dispatch:** Direct OAuth2 integration via Firebase & Google Cloud to send emails from your personal account.
-- **👤 Auto-Identity:** Automatically extracts your name from your Google account to sign off every draft professionally.
+- **👤 Identity Recall Engine**: Automatically extracts and remembers the recipient's name (e.g. *'Mr. Sameer'*, *'Professor'*) from your context, ensuring personalized greetings throughout the entire editing process.
+- **🇮🇳 Hinglish Master Mode**: Native support for conversational Hinglish prompts (e.g., *"meko bukhar hai, manager ko chutti ke liye mail bhej"*).
+- **📂 Multi-File Context Fusion**: Upload multiple resumes or project documents; the AI will intelligently cross-reference them to build your "Technical Pitch."
+- **⚡ Smart Structural Formatting**: Enforces professional paragraph breaks (`\n\n`) across all AI outputs—no more wall-of-text drafts.
+- **📧 Secure Gmail Dispatch**: Direct OAuth2 integration via Firebase & Google Cloud to send emails from your personal account.
 
 ---
 
@@ -24,59 +35,48 @@ Whether you are a student emailing a khadoos professor or a professional negotia
 - **Frontend:** React, Tailwind CSS, Framer Motion (for smooth UI/UX), Axios.
 - **Backend:** Node.js, Express.
 - **Authentication:** Firebase Auth (Google OAuth2).
-- **APIs:** Gmail API, Gemini AI API, Ollama Local API.
-- **Dependencies:** `googleapis`, `@google/generative-ai`, `cors`, `dotenv`.
+- **AI Engine:** 
+  - **Cloud:** Google Gemini 1.5 Flash.
+  - **Local:** Ollama (Llama 3.2/3.3) for quota-free reasoning.
+- **Storage:** Firebase Firestore (for detailed history logs).
 
 ---
 
 ## 🚀 Getting Started
 
-### 1. Prerequisites
-- [Ollama](https://ollama.com/) installed and running.
-- Google Cloud Project with **Gmail API** enabled.
-- Firebase Project for Auth.
-
-### 2. Installation
+### 1. Installation
 ```bash
-# Clone the repo
-git clone git@github.com:OmSawant13/EmailBot.git
-
 # Install Server dependencies
-cd server
-npm install
+cd server && npm install
 
 # Install Client dependencies
-cd ../client
-npm install
+cd ../client && npm install
 ```
 
-### 3. Environment Setup
+### 2. Environment Setup
 Create a `.env` file in the `server` directory:
 ```env
-PORT=5001
-GEMINI_API_KEY=your_gemini_api_key
+PORT=3001
+GEMINI_API_KEY=your_key
+ENABLE_OLLAMA=true
 ```
 
-### 4. Running the App
+### 3. Run Locally
 ```bash
-# Start Backend (from /server)
-npm run dev
+# Start Backend
+cd server && node index.js
 
-# Start Frontend (from /client)
-npm run dev
+# Start Frontend
+cd client && npm run dev
 ```
-
----
-
-## 🛡️ Setup Requirements
-To use the "Send" feature, ensure the **Gmail API** is enabled in your Google Cloud Console and the `https://www.googleapis.com/auth/gmail.send` scope is added.
 
 ---
 
 ## 👨‍💻 Author
 **Om Madan Sawant**  
-BTech CSE (2024-28)
+BTech CSE (2024-28) | ITM University  
+*Innovating the intersection of AI Agentic Workflow and Human Communications.* 
 
 ---
 
-*(Drafted with ❤️ by Infinite Intelligence)*
+*(Engineered with 💎 by Refine-Auditor & AntiGravity)*
