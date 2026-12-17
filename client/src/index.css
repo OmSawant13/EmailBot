@@ -1,16 +1,252 @@
 @import "tailwindcss";
 
+/* Dark mode follows a .dark class on <html> (set from the saved theme / system). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ------------------------------------------------------------------ design tokens
+   A slow, faint accent glow behind frosted-glass panels. Components use semantic
+   colors (bg-surface, text-ink-2, border-line…); the values live in the palettes below. */
+:root { color-scheme: light; }
+.dark { color-scheme: dark; }
+
+
+/* ------------------------------------------------------------------ palettes
+   Based on what the best-regarded products do (see README for sources):
+   - Linear builds its themes from just a base, an accent and a contrast level; panels
+     differ by lightness, not by hue.
+   - Material / Superhuman dark themes: no pure black (#121212-ish), raised surfaces get
+     lighter, text is off-white (~90%) to avoid halation, accents desaturated in dark.
+   - Light: a soft warm white instead of cold grey (2026 "Cloud Dancer" direction).
+   Base = Notion's own colors (user's pick: "Notion / Vercel" on a soft warm cream).
+   The default "notion" palette uses the ink as the accent; others only swap the accent. */
+:root, [data-palette] {
+  /* Light: one cool-neutral family (no cream next to the cool sidebar). White page, white cards
+     separated by hairlines + a soft shadow, the user's #f2f4f6 sidebar as the only grey. */
+  --canvas: #ffffff; --surface: #ffffff; --glass: rgb(255 255 255 / 0.92); --raised: #f5f6f8; --sunken: #eef0f3;
+  --sidebar: #f2f4f6; /* the user's chosen sidebar color */
+  --line: rgb(16 24 40 / 0.08); --line-strong: rgb(16 24 40 / 0.14);
+  --ink: #16191d; --ink-2: #4f5661; --ink-3: #8a919c;
+  --on-brand: #ffffff; --on-ai: #ffffff;
+  --shadow-color: 220 25% 25%;
+  --aurora-opacity: 0;
+  /* Default accent = Notion/Vercel: the ink itself (black buttons). */
+  --brand: #16191d; --brand-hover: #2b3038; --brand-soft: #eef0f3; --select: #e8ebef; --brand-ink: #16191d;
+}
+.dark, .dark[data-palette] {
+  /* Notion dark: #191919 page, #202020 cards, text at ~81% white. */
+  --canvas: #191919; --surface: #202020; --glass: rgb(32 32 32 / 0.94);
+  --sidebar: #1f2022; --raised: rgb(255 255 255 / 0.055); --sunken: rgb(255 255 255 / 0.08);
+  --line: rgb(255 255 255 / 0.094); --line-strong: rgb(255 255 255 / 0.15);
+  --ink: #d4d4d4; --ink-2: #9b9b9b; --ink-3: #7f7f7f;
+  --on-brand: #191919; --on-ai: #191919;
+  --shadow-color: 0 0% 0%;
+  --aurora-opacity: 0;
+  --brand: #e3e3e3; --brand-hover: #ffffff; --brand-soft: rgb(255 255 255 / 0.08); --select: rgb(255 255 255 / 0.1); --brand-ink: #e3e3e3;
+}
+/* Tonal: gradients and the background glow are shades of the one accent. */
+[data-palette] {
+  --ai-1: color-mix(in oklab, var(--brand) 72%, white); --ai-2: var(--brand); --ai-3: var(--brand-hover);
+  --ai-text-1: var(--ai-1); --ai-text-2: var(--ai-2); --ai-text-3: var(--ai-3);
+  --aurora-1: var(--brand); --aurora-2: color-mix(in oklab, var(--brand) 55%, white); --aurora-3: color-mix(in oklab, var(--brand) 35%, var(--canvas));
+}
+.dark[data-palette] {
+  --ai-1: var(--brand-ink); --ai-2: var(--brand-hover); --ai-3: var(--brand);
+  --ai-text-1: var(--brand-ink); --ai-text-2: color-mix(in oklab, var(--brand-ink) 65%, var(--brand)); --ai-text-3: var(--brand-hover);
+}
+
+
+/* Clay (default): warm terracotta, made for the warm paper background. */
+[data-palette="clay"] { --brand: #c15f3c; --brand-hover: #a94f30; --brand-soft: #fbefe9; --select: #f5e0d5; --brand-ink: #a04a2c; }
+.dark[data-palette="clay"] { --brand: #d9774f; --brand-hover: #e48a64; --brand-soft: rgb(217 119 79 / 0.15); --select: rgb(217 119 79 / 0.22); --brand-ink: #f0b096; }
+/* Forest: deep, calm green. */
+[data-palette="forest"] { --brand: #2f7d5b; --brand-hover: #276b4d; --brand-soft: #e9f4ee; --select: #d5eadf; --brand-ink: #256649; }
+.dark[data-palette="forest"] { --brand: #4c9c78; --brand-hover: #5cae89; --brand-soft: rgb(76 156 120 / 0.15); --select: rgb(76 156 120 / 0.22); --brand-ink: #9ad3b8; }
+/* Plum: soft, elegant purple-pink. */
+[data-palette="plum"] { --brand: #8a4d8e; --brand-hover: #763f7a; --brand-soft: #f6edf6; --select: #ecdced; --brand-ink: #7a4180; }
+.dark[data-palette="plum"] { --brand: #b076b4; --brand-hover: #bf89c3; --brand-soft: rgb(176 118 180 / 0.16); --select: rgb(176 118 180 / 0.23); --brand-ink: #ddb7df; }
+/* Gold: warm amber. */
+[data-palette="gold"] { --brand: #a8700f; --brand-hover: #915f0b; --brand-soft: #fbf3e3; --select: #f4e5c6; --brand-ink: #8a5a0b; }
+.dark[data-palette="gold"] { --brand: #d6a23f; --brand-hover: #e2b35a; --brand-soft: rgb(214 162 63 / 0.15); --select: rgb(214 162 63 / 0.22); --brand-ink: #ecc982; --on-brand: #1d1407; --on-ai: #1d1407; }
+/* Rosewood: deep berry-rose. */
+[data-palette="rosewood"] { --brand: #a8476a; --brand-hover: #93395a; --brand-soft: #f8ecf0; --select: #f0dae2; --brand-ink: #913b5b; }
+.dark[data-palette="rosewood"] { --brand: #cc6f91; --brand-hover: #d884a2; --brand-soft: rgb(204 111 145 / 0.15); --select: rgb(204 111 145 / 0.22); --brand-ink: #ebb0c5; }
+/* Moss: earthy olive green. */
+[data-palette="moss"] { --brand: #66773a; --brand-hover: #56652f; --brand-soft: #f1f3e7; --select: #e3e8cf; --brand-ink: #55642f; }
+.dark[data-palette="moss"] { --brand: #93a660; --brand-hover: #a3b674; --brand-soft: rgb(147 166 96 / 0.16); --select: rgb(147 166 96 / 0.23); --brand-ink: #c8d7a0; --on-brand: #141a08; --on-ai: #141a08; }
+/* Saffron: warm saffron orange. */
+[data-palette="saffron"] { --brand: #cf6f1f; --brand-hover: #b65f17; --brand-soft: #fcf1e6; --select: #f8e2cb; --brand-ink: #a9570f; }
+.dark[data-palette="saffron"] { --brand: #e8913f; --brand-hover: #f0a258; --brand-soft: rgb(232 145 63 / 0.15); --select: rgb(232 145 63 / 0.22); --brand-ink: #f6c28c; --on-brand: #1f1104; --on-ai: #1f1104; }
+/* Notion (default): black/white accent, no gradients, no glow. */
+[data-palette="notion"] { --ai-1: var(--brand); --ai-2: var(--brand); --ai-3: var(--brand); --ai-text-1: var(--ink); --ai-text-2: var(--ink); --ai-text-3: var(--ink); }
+.dark[data-palette="notion"] { --ai-1: var(--brand); --ai-2: var(--brand); --ai-3: var(--brand); --ai-text-1: var(--ink); --ai-text-2: var(--ink); --ai-text-3: var(--ink); }
+
+/* Graphite: no accent color at all. */
+[data-palette="graphite"] { --brand: #2a2927; --brand-hover: #3d3b38; --brand-soft: #ebe9e4; --select: #e3e0da; --brand-ink: #2a2927;
+  --ai-1: #6b6863; --ai-2: #3d3b38; --ai-3: #2a2927; --aurora-1: #c9c4ba; --aurora-2: #ddd8cf; --aurora-3: #d2cdc4; }
+.dark[data-palette="graphite"] { --brand: #e6e6e8; --brand-hover: #ffffff; --brand-soft: rgb(255 255 255 / 0.08); --select: rgb(255 255 255 / 0.11); --brand-ink: #e6e6e8;
+  --on-brand: #0f1013; --on-ai: #0f1013; --ai-1: #ffffff; --ai-2: #d8d8dc; --ai-3: #b8b9be;
+  --ai-text-1: #ffffff; --ai-text-2: #dcdce0; --ai-text-3: #c2c3c8; --aurora-1: #50525a; --aurora-2: #3a3c43; --aurora-3: #44464e; }
+
+/* Category tints = Notion's tag colors (blue, purple, green, yellow, red, brown, pink). */
+.tint-0 { background: #ddebf1; color: #337ea9; } .tint-1 { background: #eae4f2; color: #9065b0; }
+.tint-2 { background: #ddedea; color: #448361; } .tint-3 { background: #fbf3db; color: #b5862a; }
+.tint-4 { background: #fbe4e4; color: #d44c47; } .tint-5 { background: #eee0da; color: #9f6b53; }
+.tint-6 { background: #f4dfeb; color: #c14c8a; }
+.dark .tint-0 { background: #28456c; color: #8ec5e8; } .dark .tint-1 { background: #492f64; color: #c7a3ec; }
+.dark .tint-2 { background: #2b593f; color: #8fd0aa; } .dark .tint-3 { background: #89632a; color: #f2d08c; }
+.dark .tint-4 { background: #6e3630; color: #f3a49f; } .dark .tint-5 { background: #603b2c; color: #e0b39f; }
+.dark .tint-6 { background: #69314c; color: #f0a5c9; }
+.dot-0 { color: #337ea9; } .dot-1 { color: #9065b0; } .dot-2 { color: #448361; } .dot-3 { color: #cb912f; }
+.dot-4 { color: #d44c47; } .dot-5 { color: #9f6b53; } .dot-6 { color: #c14c8a; }
+.dark .dot-0 { color: #379ad3; } .dark .dot-1 { color: #9d68d3; } .dark .dot-2 { color: #529e72; } .dark .dot-3 { color: #ca9849; }
+.dark .dot-4 { color: #df5452; } .dark .dot-5 { color: #ba856f; } .dark .dot-6 { color: #d15796; }
+/* Due today/tomorrow = Notion red, this week = Notion yellow. */
+.tone-urgent { background: #fbe4e4; color: #c4423d; } .tone-soon { background: #fbf3db; color: #a87b25; }
+.dark .tone-urgent { background: #6e3630; color: #f3a49f; } .dark .tone-soon { background: #89632a; color: #f2d08c; }
+.mark-urgent { background: #e16f6a; } .mark-soon { background: #e5b951; }
+.dark .mark-urgent { background: #df5452; } .dark .mark-soon { background: #ca9849; }
+
+@theme inline {
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Bricolage Grotesque", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-sidebar: var(--sidebar);
+  --color-glass: var(--glass);
+  --color-raised: var(--raised);
+  --color-sunken: var(--sunken);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-ink: var(--brand-ink);
+  --color-select: var(--select);
+  --color-on-brand: var(--on-brand);
+  --color-on-ai: var(--on-ai);
+  --shadow-soft: 0 1px 2px hsl(var(--shadow-color) / 0.05), 0 2px 8px -2px hsl(var(--shadow-color) / 0.06);
+  --shadow-lift: 0 2px 4px hsl(var(--shadow-color) / 0.06), 0 12px 28px -10px hsl(var(--shadow-color) / 0.18);
+  --shadow-pop: 0 4px 10px hsl(var(--shadow-color) / 0.10), 0 30px 80px -16px hsl(var(--shadow-color) / 0.45);
+}
+
 :root {
-  font-family: Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
+  font-family: var(--font-sans);
+  font-feature-settings: "cv11", "ss01";
   line-height: 1.5;
-  font-weight: 400;
-  color-scheme: dark;
 }
 
 body {
   margin: 0;
-  background-color: #020617;
-  color: #f8fafc;
   min-height: 100vh;
-  width: 100%;
+  background: var(--canvas);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
+
+::selection { background: color-mix(in oklab, var(--brand) 30%, transparent); }
+:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 8px; }
+input:focus-visible, textarea:focus-visible, select:focus-visible { outline: none; }
+
+@layer components {
+/* ------------------------------------------------------------------ surfaces */
+/* Frosted glass: panels that let the aurora glow through. */
+.glass {
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(28px) saturate(160%);
+  backdrop-filter: blur(28px) saturate(160%);
+  border: 1px solid var(--line);
+}
+/* A thin light edge on top of glass panels, like real glass catching light. */
+.glass-edge { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5), var(--shadow-soft); }
+.dark .glass-edge { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06), var(--shadow-soft); }
+
+
+
+
+/* Cursor spotlight: set --mx/--my from JS (see lib/spotlight.js). */
+.spotlight { position: relative; isolation: isolate; }
+.spotlight::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: -1;
+  opacity: 0; transition: opacity .3s;
+  background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 50%), color-mix(in oklab, var(--brand) 12%, transparent), transparent 45%);
+}
+.spotlight:hover::before { opacity: 1; }
+/* Glowing border that follows the cursor. */
+.spotlight::after {
+  content: ""; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none; padding: 1px;
+  opacity: 0; transition: opacity .3s;
+  background: radial-gradient(240px circle at var(--mx, 50%) var(--my, 50%), color-mix(in oklab, var(--brand) 70%, transparent), transparent 60%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor; mask-composite: exclude;
+}
+.spotlight:hover::after { opacity: 1; }
+
+/* ------------------------------------------------------------------ aurora */
+.aurora { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+.aurora span {
+  position: absolute; border-radius: 9999px; filter: blur(90px); opacity: var(--aurora-opacity);
+  will-change: transform;
+}
+.aurora span:nth-child(1) { width: 55vw; height: 55vw; left: -12vw; top: -22vw; background: var(--aurora-1); animation: drift1 26s ease-in-out infinite alternate; }
+.aurora span:nth-child(2) { width: 45vw; height: 45vw; right: -14vw; top: 10vh; background: var(--aurora-2); animation: drift2 32s ease-in-out infinite alternate; }
+.aurora span:nth-child(3) { width: 50vw; height: 50vw; left: 25vw; bottom: -30vw; background: var(--aurora-3); animation: drift3 38s ease-in-out infinite alternate; }
+/* Fine grain so the gradients don't band. */
+.aurora::after {
+  content: ""; position: absolute; inset: 0; opacity: .05; mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+@keyframes drift1 { to { transform: translate(14vw, 10vh) scale(1.15); } }
+@keyframes drift2 { to { transform: translate(-12vw, 16vh) scale(0.9); } }
+@keyframes drift3 { to { transform: translate(-10vw, -14vh) scale(1.1); } }
+
+/* Accent gradient, gradient text and glow: colors come from the palette (--ai-1..3). */
+.ai-gradient { background-image: linear-gradient(120deg, var(--ai-1) 0%, var(--ai-2) 50%, var(--ai-3) 100%); }
+.ai-text {
+  background-image: linear-gradient(100deg, var(--ai-text-1, var(--ai-1)) 0%, var(--ai-text-2, var(--ai-2)) 50%, var(--ai-text-3, var(--ai-3)) 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.glow { box-shadow: 0 10px 26px -8px color-mix(in oklab, var(--ai-2) 60%, transparent); }
+/* Animated gradient border (used on the Ask box). */
+.ai-ring { position: relative; }
+.ai-ring::before {
+  content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; pointer-events: none;
+  background: linear-gradient(120deg, var(--ai-1), var(--ai-2), var(--ai-3), var(--ai-1)); background-size: 300% 100%;
+  animation: flow 8s linear infinite;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor; mask-composite: exclude;
+}
+@keyframes flow { to { background-position: 300% 0; } }
+}
+
+/* Soft, minimal scrollbar */
+.custom-scrollbar { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+.custom-scrollbar::-webkit-scrollbar { width: 10px; height: 10px; }
+.custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+.custom-scrollbar::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 9999px; border: 3px solid transparent; background-clip: content-box; }
+
+@keyframes shimmer { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes pop { from { opacity: 0; transform: translateY(6px) scale(0.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}
+
+/* Quiet status colors (calm palette): starred, warning text, success. */
+@layer components {
+  .star-on { color: oklch(74% 0.1 80); fill: oklch(74% 0.1 80); }
+  .text-warn { color: oklch(48% 0.08 30); }
+  .dark .text-warn { color: oklch(80% 0.06 30); }
+  .note-warn { background: oklch(95% 0.02 40); color: oklch(42% 0.07 35); border: 1px solid oklch(88% 0.035 40); }
+  .dark .note-warn { background: oklch(70% 0.06 35 / 0.1); color: oklch(84% 0.05 40); border-color: oklch(70% 0.06 35 / 0.2); }
+}
+
+/* Notion palette is flat: no decorative glow blob, no moving gradient border. */
+[data-palette="notion"] .ai-blob { display: none; }
+[data-palette="notion"] .ai-ring::before { display: none; }

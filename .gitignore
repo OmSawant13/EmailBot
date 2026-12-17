@@ -13,3 +13,7 @@ tmp/
 *.local
 firebase-debug.log
 .firebase/
+
+# Local embedding model cache & local SQLite store
+server/.models/
+server/.data/

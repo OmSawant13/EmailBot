@@ -32,5 +32,8 @@
     "postcss": "^8.5.8",
     "tailwindcss": "^4.2.1",
     "vite": "^7.3.1"
-  }
+  },
+  "browserslist": [
+    "defaults"
+  ]
 }

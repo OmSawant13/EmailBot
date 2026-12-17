@@ -15,5 +15,5 @@ const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 
-// Essential scope for sending emails
-googleProvider.addScope('https://www.googleapis.com/auth/gmail.send');
+// Sign-in is identity only. Gmail access is granted separately (server-side OAuth),
+// so the server gets a refresh token and the browser never holds a Gmail token.
