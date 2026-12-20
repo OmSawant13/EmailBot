@@ -8,9 +8,9 @@ const code = (subject, text) => extractOtp({ subject, text })?.code ?? null;
 test('real formats from a real inbox', () => {
     assert.equal(code('Netflix: your sign-in code', 'Enter this code to sign in 5380 Enter the code above on your device. This code will expire in 15 minutes.'), '5380');
     assert.equal(code('Your Air Suvidha 2.0 OTP: 525277', 'Your one-time password is: 525277 It is valid for 10 minutes. Do not share this OTP. Ministry of Health | Helpline 1075'), '525277');
-    assert.equal(code('IndiGo BluChip account email verification code', 'Thanks for verifying your 2024.omm@isu.ac.in account! Your code is: 474324 Sincerely'), '474324');
+    assert.equal(code('IndiGo BluChip account email verification code', 'Thanks for verifying your student@college.edu account! Your code is: 474324 Sincerely'), '474324');
     assert.equal(code('OTP for IndiGo BluChip', '440739 is your One Time Password. Do not share this OTP with anyone.'), '440739');
-    assert.equal(code('Placecom: Email Verification OTP', 'Dear Om, Your email verification code is 469816, Please do not share this code.'), '469816');
+    assert.equal(code('Placecom: Email Verification OTP', 'Dear Aarav, Your email verification code is 469816, Please do not share this code.'), '469816');
 });
 test('prefixed codes (G-123456)', () => {
     assert.equal(code('Google verification code', 'G-482913 is your Google verification code.'), 'G-482913');

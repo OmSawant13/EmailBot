@@ -100,7 +100,7 @@ function Rail() {
     window.scrollTo({ top: top + at * (el.offsetHeight - window.innerHeight), behavior: 'smooth' });
   };
   return (
-    <section ref={ref} className="relative" style={{ height: '320vh' }}>
+    <section ref={ref} className="relative" style={{ height: '260vh' }}>
       <div className="sticky top-0 h-screen overflow-hidden flex flex-col justify-center pt-24 pb-6">
         <div className="w-full max-w-7xl mx-auto px-10 mb-6"><Label /></div>
         <motion.div style={{ x, paddingLeft: 'calc((100vw - min(78vw, 1180px)) / 2)' }} className="flex gap-6 w-max">
@@ -110,7 +110,7 @@ function Rail() {
           {PANELS.map((p, i) => (
             <button key={p.tab} role="tab" aria-selected={active === i} onClick={() => jump(i)}
               className="h-9 px-4 rounded-full text-[13px] font-semibold transition-colors"
-              style={active === i ? { background: INK, color: PAPER } : { color: 'rgba(20,18,16,.55)', border: '1px solid rgba(20,18,16,.15)' }}>
+              style={active === i ? { background: INK, color: PAPER } : { color: 'rgba(20,18,16,.66)', border: '1px solid rgba(20,18,16,.15)' }}>
               {p.tab}
             </button>
           ))}
@@ -209,7 +209,7 @@ export function Keyboard() {
       <div className="mt-8 grid grid-cols-5 lg:grid-cols-10 gap-3 sm:gap-4">
         {KEYS.map((key, i) => (
           <button key={key.k} onPointerEnter={() => setOn(i)} onFocus={() => setOn(i)} onClick={() => setOn(i)} data-cursor="Press"
-            className="group relative aspect-square rounded-2xl outline-none" aria-label={key.name}>
+            className="group relative aspect-square rounded-2xl outline-none">
             <span className="absolute inset-0 rounded-2xl translate-y-[7px]" style={{ background: i === on ? '#c46f0a' : '#cfc7b6' }} />
             <span className={`absolute inset-0 rounded-2xl flex flex-col items-center justify-center gap-1 border transition-transform duration-150
               ${i === on ? 'translate-y-[5px]' : 'group-hover:translate-y-[3px]'}`}

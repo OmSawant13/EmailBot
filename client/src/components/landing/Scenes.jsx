@@ -85,14 +85,14 @@ function Layer({ layer, i, progress }) {
           <span className="w-10 h-10 rounded-full flex items-center justify-center text-[13px] font-bold" style={{ background: 'rgba(20,18,16,.08)', color: INK }}>AS</span>
           <div className="min-w-0">
             <p className="text-[15px] font-semibold" style={{ color: INK }}>Acme Supplies</p>
-            <p className="text-[12px] truncate" style={{ color: 'rgba(20,18,16,.5)' }}>accounts@acme-supplies.com · 9:41 AM</p>
+            <p className="text-[12px] truncate" style={{ color: 'rgba(20,18,16,.66)' }}>accounts@acme-supplies.com · 9:41 AM</p>
           </div>
         </div>
         <p className="relative mt-4 text-[19px] sm:text-[22px] font-bold tracking-[-0.02em]" style={{ color: INK }}>Invoice #482 for December</p>
         <p className="relative mt-1.5 text-[14px] leading-relaxed line-clamp-2" style={{ color: 'rgba(20,18,16,.6)' }}>
           Hi, please find attached invoice #482 for ₹24,000. Payment is due by Friday, 20 December. You can pay online at…
         </p>
-        <p className="relative mt-auto text-[11px] font-semibold uppercase tracking-[0.16em]" style={{ color: 'rgba(20,18,16,.45)' }}>01 · The mail</p>
+        <p className="relative mt-auto text-[11px] font-semibold uppercase tracking-[0.16em]" style={{ color: 'rgba(20,18,16,.66)' }}>01 · The mail</p>
       </motion.div>
     );
   }
@@ -118,7 +118,7 @@ function Layer({ layer, i, progress }) {
       <motion.div style={{ opacity: label }} className="relative flex items-center gap-3">
         <span className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0" style={{ background: 'rgba(20,18,16,.06)', color: INK }}><layer.Icon size={18} /></span>
         <div className="min-w-0">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.16em]" style={{ color: 'rgba(20,18,16,.55)' }}>{String(i + 1).padStart(2, '0')} · {layer.title}</p>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.16em]" style={{ color: 'rgba(20,18,16,.66)' }}>{String(i + 1).padStart(2, '0')} · {layer.title}</p>
           <p className="text-[15px] sm:text-[17px] font-semibold truncate" style={{ color: INK }}>{layer.body}</p>
         </div>
       </motion.div>
@@ -145,7 +145,7 @@ export function XRay() {
       <div className={`${reduce ? 'py-24' : 'sticky top-0 h-screen'} overflow-hidden flex items-center`}>
         <div className="w-full max-w-7xl mx-auto px-6 sm:px-10 grid lg:grid-cols-[1fr_1.1fr] gap-12 items-center">
           <div style={{ color: PAPER }}>
-            <p className="text-[13px] font-semibold uppercase tracking-[0.2em] opacity-70">02 — X-ray vision</p>
+            <p className="text-[13px] font-semibold uppercase tracking-[0.2em] opacity-70">01 — X-ray vision</p>
             <h2 className="mt-5 text-[48px] sm:text-[88px] leading-[0.9] font-bold tracking-[-0.045em]">
               Every mail,<br /><span style={{ ...serif, fontStyle: 'italic', color: SAFFRON }}>taken apart.</span>
             </h2>

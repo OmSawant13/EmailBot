@@ -47,7 +47,7 @@ function Phone() {
               <motion.div key={p.title} layout initial={{ opacity: 0, y: -24, scale: 0.94 }} animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.94, transition: { duration: 0.25 } }} transition={{ type: 'spring', stiffness: 340, damping: 28 }}
                 className="rounded-[20px] px-3.5 py-3 backdrop-blur-xl" style={{ background: 'rgba(255,253,248,.88)' }}>
-                <div className="flex items-center gap-2 text-[11px] font-semibold" style={{ color: 'rgba(20,18,16,.55)' }}>
+                <div className="flex items-center gap-2 text-[11px] font-semibold" style={{ color: 'rgba(20,18,16,.66)' }}>
                   <img src="/brand/logo-app.svg" alt="" className="w-4 h-4 rounded-[5px]" />
                   EmailBot · {p.via}
                   <span className="ml-auto font-medium">now</span>
@@ -67,7 +67,7 @@ export function NeverMiss() {
   return (
     <section className="max-w-6xl mx-auto px-6 sm:px-10 py-28 grid lg:grid-cols-[1.05fr_1fr] gap-14 lg:gap-10 items-center">
       <div>
-        <Label>03 — Never miss it</Label>
+        <Label>02 — Never miss it</Label>
         <h2 className="mt-5 text-[clamp(44px,6.4vw,92px)] leading-[0.9] font-bold tracking-[-0.045em]" style={{ color: INK }}>
           It finds you.<br /><span style={{ ...serif, fontStyle: 'italic' }}>Even with the app closed.</span>
         </h2>
@@ -83,7 +83,7 @@ export function NeverMiss() {
             </motion.div>
           ))}
         </div>
-        <p className="mt-7 text-[14px]" style={{ color: 'rgba(20,18,16,.55)' }}>Each mail alerts you once. One-time codes are never sent anywhere.</p>
+        <p className="mt-7 text-[14px]" style={{ color: 'rgba(20,18,16,.66)' }}>Each mail alerts you once. One-time codes are never sent anywhere.</p>
       </div>
       <Phone />
     </section>
@@ -151,7 +151,7 @@ function Drafts() {
         {['Shorter', 'More polite', 'More formal', 'Hinglish'].map((c) => (
           <span key={c} className="h-9 px-4 inline-flex items-center rounded-full text-[13px] font-semibold" style={{ border: '1px solid rgba(20,18,16,.18)', color: INK }}>{c}</span>
         ))}
-        <span className="text-[13px] ml-1" style={{ color: 'rgba(20,18,16,.55)' }}>adjust the one you pick, with undo</span>
+        <span className="text-[13px] ml-1" style={{ color: 'rgba(20,18,16,.66)' }}>adjust the one you pick, with undo</span>
       </div>
     </div>
   );

@@ -134,7 +134,7 @@ export default function Preview() {
   if (screen === 'proposed') return <SetupWizard profile={{ setup: { state: 'proposed', source: 'ai', persona: 'engineering student in India', proposal: SECTIONS } }} onDone={() => {}} onNotConnected={() => {}} />;
 
   const CAL = [
-    { type: 'mail', id: 'a', date: '2026-12-15', time: '11:00', title: 'AnchorStone interview', label: 'Interview', from: 'Placements', task: true, done: true, place: 'Turbhe, Navi Mumbai' },
+    { type: 'mail', id: 'a', date: '2026-12-15', time: '11:00', title: 'Northwind Labs interview', label: 'Interview', from: 'Placements', task: true, done: true, place: 'Andheri, Mumbai' },
     { type: 'mail', id: 'b', date: '2026-12-14', title: 'Resume submission deadline', task: true, done: false },
     { type: 'mail', id: 'c', date: '2026-12-19', title: 'Apply for Software Dev Intern', task: true, done: false },
     { type: 'reminder', id: 'r1', date: '2026-12-19', at: Date.parse('2026-12-19T18:00'), title: 'Call mom about fee', done: false },

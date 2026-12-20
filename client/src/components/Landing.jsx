@@ -4,10 +4,11 @@ import Lenis from 'lenis';
 import { PAPER, INK, SAFFRON, serif } from './landing/tokens';
 import { MagneticButton, Cursor } from './landing/kit';
 import ParticleHero from './landing/ParticleHero';
-import { ReadAlong, XRay } from './landing/Scenes';
+import { XRay } from './landing/Scenes';
 import { PersonaRail, AskStrip, Keyboard, Trust } from './landing/Scenes2';
 import { BuiltBy, Faq } from './landing/Scenes3';
 import { NeverMiss, WriteLine } from './landing/Scenes4';
+import { RealThing } from './landing/Scenes5';
 
 // Marketing page shown before sign-in. "Paper & ink": warm paper, black ink, saffron as a
 // highlighter pen. Scroll drives the story (smooth-scrolled with Lenis). All names and mails
@@ -24,9 +25,12 @@ function FinalCTA({ onLogin, loading }) {
         Inbox<br /><span className="block -mt-[0.06em]" style={{ ...serif, fontStyle: 'italic', fontWeight: 400 }}>handled.</span>
       </motion.h2>
       <p className="mt-10 text-[18px] sm:text-[20px] max-w-md" style={{ color: 'rgba(20,18,16,.7)' }}>
-        Connect Gmail in 30 seconds. Your own sections are ready a few minutes later.
+        Join the pilot. Connect Gmail in 30 seconds; your own sections are ready a few minutes later.
       </p>
-      <div className="mt-10"><MagneticButton onClick={onLogin} loading={loading} big>Start with Google</MagneticButton></div>
+      <div className="mt-10"><MagneticButton onClick={onLogin} loading={loading} big>Join the pilot</MagneticButton></div>
+      <p className="mt-6 max-w-md text-[13px] leading-relaxed" style={{ color: 'rgba(20,18,16,.66)' }}>
+        Heads-up: while Google reviews EmailBot, it shows an “unverified app” screen. Click <b>Advanced</b> → <b>Go to EmailBot</b> to continue.
+      </p>
     </section>
   );
 }
@@ -58,7 +62,7 @@ export default function Landing({ onLogin, loading }) {
     <div className="relative min-h-screen overflow-x-clip md:cursor-none" style={{ background: PAPER, color: INK }}>
       <Cursor />
       {/* paper grain */}
-      <div aria-hidden className="pointer-events-none fixed inset-0 z-[60] opacity-[0.22] mix-blend-multiply"
+      <div aria-hidden className="hidden md:block pointer-events-none fixed inset-0 z-[60] opacity-[0.22] mix-blend-multiply"
         style={{ backgroundImage: "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.5 0 0 0 0 0.45 0 0 0 0 0.4 0 0 0 0.35 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E\")" }} />
 
       {/* nav: inverts over dark sections */}
@@ -79,9 +83,9 @@ export default function Landing({ onLogin, loading }) {
 
       <main>
         <ParticleHero onLogin={onLogin} loading={loading} />
-        <ReadAlong />
         <XRay />
         <NeverMiss />
+        <RealThing />
         <PersonaRail />
         <AskStrip />
         <WriteLine />
@@ -92,7 +96,7 @@ export default function Landing({ onLogin, loading }) {
         <FinalCTA onLogin={onLogin} loading={loading} />
       </main>
 
-      <footer className="border-t px-6 sm:px-10 py-8 flex flex-wrap gap-4 justify-between text-[13px]" style={{ borderColor: 'rgba(20,18,16,.15)', color: 'rgba(20,18,16,.55)' }}>
+      <footer className="border-t px-6 sm:px-10 py-8 flex flex-wrap gap-4 justify-between text-[13px]" style={{ borderColor: 'rgba(20,18,16,.15)', color: 'rgba(20,18,16,.66)' }}>
         <span>EmailBot · Made in India <span style={{ color: SAFFRON }}>●</span></span>
         <span>Works with Gmail · Not affiliated with Google</span>
       </footer>

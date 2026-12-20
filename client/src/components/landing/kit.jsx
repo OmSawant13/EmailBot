@@ -79,7 +79,8 @@ export function KineticTitle({ text, className = '', style, min = 300, max = 800
 
   let n = 0;
   return (
-    <span className={className} style={style} aria-label={text}>
+    <span className={className} style={style}>
+      <span className="sr-only">{text}</span>
       {text.split(' ').map((word, wi) => (
         <span key={wi} aria-hidden className="inline-block overflow-hidden align-bottom pb-[0.08em] -mb-[0.08em] mr-[0.22em] last:mr-0">
           {[...word].map((ch) => {

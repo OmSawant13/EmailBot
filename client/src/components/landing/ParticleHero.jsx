@@ -104,7 +104,8 @@ export default function ParticleHero({ onLogin, loading }) {
       dpr = Math.min(2, window.devicePixelRatio || 1);
       w = cv.clientWidth; h = cv.clientHeight;
       cv.width = w * dpr; cv.height = h * dpr;
-      const n = Math.round(clamp((w * h) / 820, 500, 1500));
+      // Fewer on small screens: same look, much less work for a phone's CPU.
+      const n = Math.round(w < 768 ? clamp((w * h) / 1100, 260, 600) : clamp((w * h) / 820, 500, 1500));
       parts = Array.from({ length: n }, (_, i) => {
         const r = (i * 0.618034) % 1; // even spread of kinds
         const kind = r < 0.07 ? 'imp' : r < 0.085 ? 'scam' : r < 0.36 ? 'noise' : 'norm';
@@ -178,9 +179,12 @@ export default function ParticleHero({ onLogin, loading }) {
     window.addEventListener('resize', build);
     window.addEventListener('pointermove', onMove);
     document.addEventListener('pointerleave', onLeave);
-    if (reduce) draw(0); else raf = requestAnimationFrame(loop);
+    // Start drawing just after the first paint: the headline shows first, then the envelopes move.
+    const start = () => { if (reduce) draw(0); else raf = requestAnimationFrame(loop); };
+    const idle = window.requestIdleCallback ? window.requestIdleCallback(start, { timeout: 600 }) : setTimeout(start, 200);
     return () => {
       cancelAnimationFrame(raf); io.disconnect();
+      if (window.cancelIdleCallback) window.cancelIdleCallback(idle); else clearTimeout(idle);
       window.removeEventListener('resize', build); window.removeEventListener('pointermove', onMove);
       document.removeEventListener('pointerleave', onLeave);
     };
@@ -194,7 +198,7 @@ export default function ParticleHero({ onLogin, loading }) {
   const hintOpacity = useTransform(scrollYProgress, [0, 0.05], [1, 0]);
 
   return (
-    <section ref={section} className="relative" style={{ height: reduce ? '100vh' : '320vh' }}>
+    <section ref={section} className="relative" style={{ height: reduce ? '100vh' : '280vh' }}>
       <div className="sticky top-0 h-screen overflow-hidden">
         <canvas ref={canvas} className="absolute inset-0 w-full h-full" aria-hidden />
 
@@ -203,7 +207,7 @@ export default function ParticleHero({ onLogin, loading }) {
           <div className="w-full max-w-7xl mx-auto px-6 sm:px-10">
             <div className="max-w-3xl pointer-events-auto relative isolate">
               <div aria-hidden className="absolute -inset-x-24 -inset-y-20 -z-10" style={{ background: `radial-gradient(closest-side, ${PAPER} 62%, transparent)` }} />
-              <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.2 }}
+              <motion.p initial={{ y: 6 }} animate={{ y: 0 }} transition={{ duration: 0.6, ease }}
                 className="text-[13px] font-semibold uppercase tracking-[0.2em]" style={{ color: INK }}>
                 1,482 unread · 0 idea what matters
               </motion.p>
@@ -215,12 +219,13 @@ export default function ParticleHero({ onLogin, loading }) {
                     className="not-italic" style={{ ...serif, fontStyle: 'italic', color: CORAL }}>chaos.</motion.em>
                 </span>
               </h1>
-              <motion.p initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.9, duration: 0.8, ease }}
+              <motion.p initial={{ y: 12 }} animate={{ y: 0 }} transition={{ duration: 0.7, ease }}
                 className="mt-7 max-w-lg text-[clamp(16px,1.5vw,20px)] leading-relaxed" style={{ color: 'rgba(20,18,16,.72)' }}>
                 Somewhere in there: a deadline, a payment, a meeting that moved, and one mail pretending to be your bank.
               </motion.p>
-              <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.1, duration: 0.8, ease }} className="mt-9">
+              <motion.div initial={{ y: 12 }} animate={{ y: 0 }} transition={{ duration: 0.7, ease }} className="mt-9">
                 <MagneticButton onClick={onLogin} loading={loading} />
+                <p className="mt-4 text-[13px]" style={{ color: 'rgba(20,18,16,.66)' }}>Free during the pilot · Works with your Gmail · Never sends on its own</p>
               </motion.div>
             </div>
           </div>
@@ -231,10 +236,10 @@ export default function ParticleHero({ onLogin, loading }) {
           <div className={`h-full w-full max-w-7xl mx-auto px-6 sm:px-10 flex ${labels?.wide ? 'items-center' : 'items-start pt-24'}`}>
             <div ref={sortedText} className={labels?.wide ? 'max-w-[46%]' : 'max-w-xl'}>
               <h2 className="text-[clamp(44px,7vw,112px)] leading-[0.88] font-bold tracking-[-0.045em]" style={{ color: INK }}>
-                EmailBot<br /><span style={{ ...serif, fontStyle: 'italic', fontWeight: 400 }}>sorts it.</span>
+                Never miss<br /><span style={{ ...serif, fontStyle: 'italic', fontWeight: 400 }}>what matters.</span>
               </h2>
               <p className="mt-6 text-[clamp(16px,1.4vw,19px)] leading-relaxed" style={{ color: 'rgba(20,18,16,.72)' }}>
-                What needs you, up top. Everything else in its place. Junk gone. Scams caught. Before you even open it.
+                EmailBot reads every mail, puts what needs you on top, and pings you the moment something important lands. Even with the app closed.
               </p>
             </div>
           </div>
@@ -247,7 +252,7 @@ export default function ParticleHero({ onLogin, loading }) {
               <span key={n} className="absolute" style={{ left: labels.cols[i].x, top: labels.cols[i].y, color: INK }}>{n}</span>
             ))}
             <span className="absolute" style={{ left: labels.scam.x, top: labels.scam.y, color: CORAL }}>✕ Scams, caught</span>
-            <span className="absolute" style={{ left: labels.junk.x, top: labels.junk.y, color: 'rgba(20,18,16,.45)' }}>↓ 1,204 junk mails, gone</span>
+            <span className="absolute" style={{ left: labels.junk.x, top: labels.junk.y, color: 'rgba(20,18,16,.66)' }}>↓ 1,204 junk mails, gone</span>
           </motion.div>
         )}
 

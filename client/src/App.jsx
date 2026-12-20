@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import { onAuthStateChanged, signInWithPopup, signInWithRedirect, getRedirectResult, signOut } from 'firebase/auth';
 import { auth, googleProvider } from './firebase';
@@ -8,31 +8,52 @@ import { sectionMap } from './lib/sections';
 
 import Background from './components/Background';
 import Landing from './components/Landing';
-import TopBar from './components/mail/TopBar';
-import Sidebar from './components/mail/Sidebar';
-import ThreadList from './components/mail/ThreadList';
-import ThreadView from './components/mail/ThreadView';
-import TodayView from './components/mail/TodayView';
-import AskView from './components/mail/AskView';
-import Composer from './components/mail/Composer';
 import Toast from './components/mail/Toast';
-import NoiseBanner from './components/mail/NoiseBanner';
-import ScheduledView from './components/mail/ScheduledView';
-import CalendarView from './components/mail/CalendarView';
-import BriefStory from './components/mail/BriefStory';
-import CodeCard from './components/mail/CodeCard';
-import ReminderDialog from './components/mail/ReminderDialog';
-import ReminderAlert from './components/mail/ReminderAlert';
-import SettingsView from './components/mail/SettingsView';
 import { showMailNotification, showReminderNotification, chime } from './lib/notify';
 import { pushOnHere, registerWorker } from './lib/push';
 import { remember } from './lib/recent';
-import { ConnectGmail, SetupWizard, SectionEditor } from './components/mail/Setup';
-import { ShortcutsHelp } from './components/mail/Shortcuts';
 import { useShortcuts } from './lib/shortcuts';
 import { useTheme, usePalette, PALETTES } from './lib/theme';
-import CommandPalette from './components/mail/CommandPalette';
 import { Sun, Inbox, Star, Send, File as FileIcon, Mails, ShieldAlert, Trash2, PenLine, ListChecks, Keyboard, Moon, Monitor, RotateCw, Palette, Settings, Clock, CalendarClock, CalendarDays, Bell } from 'lucide-react';
+
+// ---------------------------------------------------------------- code splitting
+// A visitor who isn't signed in only downloads the landing page. Every signed-in screen is its
+// own chunk, and all of them are fetched in the background the moment we know someone is signed
+// in (while the account loads), so opening a screen never waits.
+const loaders = [];
+function lazyScreen(load, name = 'default') {
+  const loader = () => load().then((m) => ({ default: m[name] }));
+  loaders.push(loader);
+  return lazy(loader);
+}
+let prefetched = false;
+const prefetchScreens = () => { if (!prefetched) { prefetched = true; loaders.forEach((l) => l().catch(() => {})); } };
+const TopBar = lazyScreen(() => import('./components/mail/TopBar'));
+const Sidebar = lazyScreen(() => import('./components/mail/Sidebar'));
+const ThreadList = lazyScreen(() => import('./components/mail/ThreadList'));
+const ThreadView = lazyScreen(() => import('./components/mail/ThreadView'));
+const TodayView = lazyScreen(() => import('./components/mail/TodayView'));
+const AskView = lazyScreen(() => import('./components/mail/AskView'));
+const Composer = lazyScreen(() => import('./components/mail/Composer'));
+const NoiseBanner = lazyScreen(() => import('./components/mail/NoiseBanner'));
+const ScheduledView = lazyScreen(() => import('./components/mail/ScheduledView'));
+const CalendarView = lazyScreen(() => import('./components/mail/CalendarView'));
+const BriefStory = lazyScreen(() => import('./components/mail/BriefStory'));
+const CodeCard = lazyScreen(() => import('./components/mail/CodeCard'));
+const ReminderDialog = lazyScreen(() => import('./components/mail/ReminderDialog'));
+const ReminderAlert = lazyScreen(() => import('./components/mail/ReminderAlert'));
+const SettingsView = lazyScreen(() => import('./components/mail/SettingsView'));
+const CommandPalette = lazyScreen(() => import('./components/mail/CommandPalette'));
+const ConnectGmail = lazyScreen(() => import('./components/mail/Setup'), 'ConnectGmail');
+const SetupWizard = lazyScreen(() => import('./components/mail/Setup'), 'SetupWizard');
+const SectionEditor = lazyScreen(() => import('./components/mail/Setup'), 'SectionEditor');
+const ShortcutsHelp = lazyScreen(() => import('./components/mail/Shortcuts'), 'ShortcutsHelp');
+// Signed in on this device before? If not, show the landing at once instead of waiting for the sign-in check.
+const SIGNED_IN_HINT = 'emailbot-signed-in';
+const signedInBefore = () => { try { return localStorage.getItem(SIGNED_IN_HINT) === '1'; } catch { return true; } };
+const Spinner = () => (
+  <div className="h-screen flex items-center justify-center bg-canvas"><div className="w-6 h-6 border-2 border-line-strong border-t-brand rounded-full animate-spin" /></div>
+);
 
 const PAGE = 50;
 const SYNC_EVERY_MS = 2 * 60 * 1000;
@@ -56,7 +77,7 @@ function useGmailReturnStatus() {
   return status;
 }
 
-export default function App() {
+function AppInner() {
   const returnStatus = useGmailReturnStatus();
   const [user, setUser] = useState(null);
   const [authReady, setAuthReady] = useState(false);
@@ -69,8 +90,10 @@ export default function App() {
   useEffect(() => onAuthStateChanged(auth, (u) => {
     setUser(u);
     setAuthReady(true);
+    try { if (u) localStorage.setItem(SIGNED_IN_HINT, '1'); else localStorage.removeItem(SIGNED_IN_HINT); } catch { /* private mode */ }
     if (!u) { setGmail(null); setProfile(null); }
   }), []);
+  useEffect(() => { if (user) prefetchScreens(); }, [user]);
 
   useEffect(() => {
     getRedirectResult(auth).catch((e) => console.error('Redirect sign-in error:', e));
@@ -105,9 +128,9 @@ export default function App() {
   const notConnected = useCallback(() => { setGmail((g) => ({ ...g, connected: false })); }, []);
 
   // ---------------------------------------------------------------- screens before the app
-  if (!authReady || (user && !gmail && !fatal)) {
-    return <div className="h-screen flex items-center justify-center bg-canvas"><div className="w-6 h-6 border-2 border-line-strong border-t-brand rounded-full animate-spin" /></div>;
-  }
+  // Never signed in here: the landing right away (if it turns out someone is, the app takes over).
+  if (!authReady && !signedInBefore()) return <Landing onLogin={handleLogin} loading={loggingIn} />;
+  if (!authReady || (user && !gmail && !fatal)) return <Spinner />;
   if (!user) {
     return <Landing onLogin={handleLogin} loading={loggingIn} />;
   }
@@ -763,4 +786,8 @@ function Mailbox({ user, gmail, profile, setProfile, setGmail, onNotConnected })
       <Toast toast={toast} onClose={closeToast} />
     </div>
   );
+}
+
+export default function App() {
+  return <Suspense fallback={<Spinner />}><AppInner /></Suspense>;
 }
