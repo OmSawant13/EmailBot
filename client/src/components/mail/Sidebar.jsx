@@ -66,15 +66,68 @@ function Heading({ children, action }) {
 }
 
 // view: { type: 'today' | 'folder' | 'section' | 'search' | 'ask', ... }
+// ---------------------------------------------------------------- resizable width (desktop)
+const WIDTH_KEY = 'emailbot-sidebar-width';
+const DEFAULT_W = 260;
+const MIN_W = 210;
+const MAX_W = 380;
+const clampW = (w) => Math.round(Math.min(MAX_W, Math.max(MIN_W, w)));
+function useSidebarWidth() {
+  const [w, setW] = useState(() => {
+    try { const v = Number(localStorage.getItem(WIDTH_KEY)); return v ? clampW(v) : DEFAULT_W; } catch { return DEFAULT_W; }
+  });
+  const set = (next) => {
+    const v = clampW(next);
+    setW(v);
+    try { localStorage.setItem(WIDTH_KEY, String(v)); } catch { /* private mode */ }
+  };
+  return [w, set];
+}
+
+// The sidebar's right edge: drag to resize, double-click to reset, ← / → with the keyboard.
+function ResizeHandle({ width, setWidth }) {
+  const startDrag = (e) => {
+    e.preventDefault();
+    const x0 = e.clientX;
+    const w0 = width;
+    const move = (ev) => setWidth(w0 + ev.clientX - x0);
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+    };
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none'; // no text gets selected while dragging
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
+  return (
+    <div role="separator" aria-orientation="vertical" aria-label="Resize sidebar" aria-valuemin={MIN_W} aria-valuemax={MAX_W} aria-valuenow={width}
+      tabIndex={0} title="Drag to resize · double-click to reset"
+      onPointerDown={startDrag} onDoubleClick={() => setWidth(DEFAULT_W)}
+      onKeyDown={(e) => {
+        if (e.key === 'ArrowLeft') { e.preventDefault(); setWidth(width - 16); }
+        if (e.key === 'ArrowRight') { e.preventDefault(); setWidth(width + 16); }
+      }}
+      className="hidden lg:block relative z-30 w-2 -ml-1 -mr-1 shrink-0 cursor-col-resize group focus:outline-none">
+      <span className="absolute inset-y-0 left-1/2 -translate-x-1/2 w-[3px] rounded-full bg-transparent group-hover:bg-brand/50 group-focus-visible:bg-brand/70 group-active:bg-brand transition-colors" />
+    </div>
+  );
+}
+
 export default function Sidebar({
   open, view, sections, sectionsById, counts, inboxUnread, todayCount, subsections = {}, sectionStats = {}, onNavigate, onCompose, onEditSections,
   status, snoozedCount = 0, scheduledCount = 0,
 }) {
   const [showMore, setShowMore] = useState(false);
   const is = (type, key) => view.type === type && (view.folder === key || view.id === key || type === 'today');
+  const [width, setWidth] = useSidebarWidth();
 
   return (
-    <nav className={`${open ? 'flex animate-[rise_.2s_ease-out]' : 'hidden'} lg:flex flex-col w-[260px] shrink-0 px-3 pb-4 overflow-y-auto custom-scrollbar
+    <>
+    <nav style={{ width: `min(${width}px, 85vw)` }}
+      className={`${open ? 'flex animate-[rise_.2s_ease-out]' : 'hidden'} lg:flex flex-col shrink-0 px-3 pb-4 overflow-y-auto custom-scrollbar
       fixed lg:relative inset-y-0 left-0 z-40 lg:z-20 h-full bg-sidebar border-r border-line shadow-pop lg:shadow-none pt-3 lg:pt-0`}>
       <div className="hidden lg:flex h-16 shrink-0 items-center px-1">
         <button onClick={() => onNavigate({ type: 'today' })} title="Go to Today" aria-label="EmailBot: go to Today"
@@ -151,5 +204,7 @@ export default function Sidebar({
         <SyncStatus status={status} />
       </div>
     </nav>
+    <ResizeHandle width={width} setWidth={setWidth} />
+    </>
   );
 }
