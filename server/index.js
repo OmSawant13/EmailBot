@@ -60,8 +60,11 @@ app.use('/api', mailRoutes);
 app.listen(PORT, () => {
     console.log(`Server running on http://localhost:${PORT}`);
     if (!aiEnabled()) console.warn('[AI] GROQ_API_KEY missing: sorting falls back to keywords, Ask is off.');
-    // Load the local embedding model now so the first sync doesn't wait for it.
-    warmEmbeddings().catch((err) => console.warn('[AI] Embedding model failed to load:', err.message));
+    // On small cloud containers (Render 512 MB), load embeddings lazily on first use instead of
+    // competing with Postgres warm-up at boot.
+    if (!process.env.RENDER && !process.env.LOW_MEMORY) {
+        warmEmbeddings().catch((err) => console.warn('[AI] Embedding model failed to load:', err.message));
+    }
     scheduler.start(); // snooze wake-ups, scheduled sends, waiting-on-reply
     live.startBackground(); // new mail is processed and alerted even when no tab is open
     store.warmUp().then((w) => console.log(`[DB] ready: ${w.users} user(s) loaded in ${w.ms} ms`)).catch((err) => console.warn('[DB] warm-up failed:', err.message));

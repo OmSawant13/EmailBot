@@ -164,8 +164,14 @@ function extractor() {
         extractorPromise = (async () => {
             const { pipeline, env } = await import('@huggingface/transformers');
             env.cacheDir = path.join(__dirname, '..', '.models');
+            // Constrain ONNX thread pools & memory arena on small cloud containers (e.g. Render 512 MB).
+            if (env.backends?.onnx?.wasm) env.backends.onnx.wasm.numThreads = 1;
+            const lowMem = Boolean(process.env.RENDER || process.env.LOW_MEMORY);
             console.log(`[AI] Loading embedding model ${EMBED_MODEL} (first run downloads it)…`);
-            const ex = await pipeline('feature-extraction', EMBED_MODEL, { dtype: 'q8' });
+            const ex = await pipeline('feature-extraction', EMBED_MODEL, {
+                dtype: 'q8',
+                ...(lowMem ? { session_options: { intra_op_num_threads: 1, inter_op_num_threads: 1, enable_cpu_mem_arena: false } } : {}),
+            });
             console.log('[AI] Embedding model ready');
             return ex;
         })().catch((err) => {

@@ -4,7 +4,7 @@ services:
     runtime: node
     rootDir: server
     buildCommand: npm ci
-    startCommand: node --max-old-space-size=384 index.js
+    startCommand: node --max-old-space-size=256 index.js
     healthCheckPath: /healthz
     envVars:
       - key: NODE_VERSION
