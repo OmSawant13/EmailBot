@@ -425,7 +425,7 @@ function ActionCard({ t, meta, onOpen, onDone, i }) {
 // ------------------------------------------------------------------ important (things to KNOW)
 // Not tasks: a result, an offer or rejection, money that moved, an account alert, a change to plans.
 // Stays until "Got it" (or it ages out on the server). Same calm exit/glide as the task cards.
-function ImportantSection({ items, sectionsById, onOpen, notify }) {
+function ImportantSection({ items, sectionsById, onOpen, notify, onSeeAll }) {
   const [seen, setSeen] = useState(() => new Set());
   const list = items.filter((t) => !seen.has(t.id));
   const gotIt = (t) => {
@@ -448,13 +448,17 @@ function ImportantSection({ items, sectionsById, onOpen, notify }) {
     });
   };
   const empty = !list.length;
+  // Always visible: cards when there's fresh news; otherwise one calm line. Both link to everything important.
+  const seeAll = onSeeAll && (
+    <button onClick={onSeeAll} className="ml-auto text-sm font-semibold text-brand-ink hover:underline shrink-0">See all important mail →</button>
+  );
   return (
-    <motion.section layout initial={false} animate={{ height: empty ? 0 : 'auto', opacity: empty ? 0 : 1, marginTop: empty ? -40 : 0 }}
-      transition={{ duration: 0.4, delay: empty ? 0.32 : 0, ease: [0.4, 0, 0.2, 1] }} className={empty ? 'overflow-hidden' : ''}>
-      <h2 className="mb-4 flex items-baseline gap-3">
+    <motion.section layout initial={false}>
+      <h2 className={`flex items-baseline gap-3 ${empty ? '' : 'mb-4'}`}>
         <span className="font-display text-2xl font-semibold tracking-tight text-ink">Important</span>
-        <Count n={list.length} className="text-sm text-ink-3" />
-        <span className="text-sm text-ink-3">things you should know</span>
+        {!empty && <Count n={list.length} className="text-sm text-ink-3" />}
+        <span className="text-sm text-ink-3">{empty ? 'nothing new right now' : 'things you should know'}</span>
+        {seeAll}
       </h2>
       <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">
         <AnimatePresence>
@@ -528,7 +532,7 @@ function SectionCard({ meta, info, onClick, i, wide }) { // wide: spans two colu
   );
 }
 
-export default function TodayView({ user, overview, loading, sections = [], sectionsById, onOpen, onNavigate, onAsk, onDone, onAddReminder, remindersKey, onBrief, notify }) {
+export default function TodayView({ user, overview, loading, sections = [], sectionsById, onOpen, onNavigate, onAsk, onDone, onAddReminder, remindersKey, onBrief, notify, onAllImportant }) {
   const firstName = (user.displayName || '').split(' ')[0];
   const action = overview?.action || NO_TASKS;
   const people = overview?.people || [];
@@ -596,7 +600,7 @@ export default function TodayView({ user, overview, loading, sections = [], sect
               <motion.div {...rise(4)}><AskBox onAsk={onAsk} sections={sections} /></motion.div>
             </div>
 
-            <ImportantSection items={important} sectionsById={sectionsById} onOpen={onOpen} notify={notify} />
+            <ImportantSection items={important} sectionsById={sectionsById} onOpen={onOpen} notify={notify} onSeeAll={onAllImportant} />
 
             {action.length > 0 ? (
               <section>
@@ -642,8 +646,7 @@ export default function TodayView({ user, overview, loading, sections = [], sect
               </motion.div>
             )}
 
-            <UpcomingReminders reloadKey={remindersKey} onAdd={() => onAddReminder?.()} />
-
+            {/* after Needs you: what needs you now (snooze, people), then your plans, then history */}
             {woke.length > 0 && (
               <section>
                 <h2 className="mb-4 font-display text-2xl font-semibold tracking-tight text-ink">Back from snooze</h2>
@@ -654,10 +657,6 @@ export default function TodayView({ user, overview, loading, sections = [], sect
                 </ul>
               </section>
             )}
-
-            {done.length > 0 && <DoneList items={done} onOpen={onOpen} onUndo={(t) => onDone(t, false)} />}
-
-            <OlderTasks onOpen={onOpen} />
 
             {people.length > 0 && (
               <section>
@@ -681,7 +680,13 @@ export default function TodayView({ user, overview, loading, sections = [], sect
               </section>
             )}
 
+            <UpcomingReminders reloadKey={remindersKey} onAdd={() => onAddReminder?.()} />
+
             <WaitingOnOthers onOpen={onOpen} />
+
+            {done.length > 0 && <DoneList items={done} onOpen={onOpen} onUndo={(t) => onDone(t, false)} />}
+
+            <OlderTasks onOpen={onOpen} />
 
             {bento.length > 0 && (
               <section>

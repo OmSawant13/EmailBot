@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Logo } from './TopBar';
-import { PenLine, Sun, Inbox, Star, Send, File as FileIcon, ShieldAlert, Trash2, Mails, ChevronDown, Settings2, Clock, CalendarClock, CalendarDays, Settings, Loader2, CheckCircle2 } from 'lucide-react';
+import { PenLine, Sun, Sparkles, Inbox, Star, Send, File as FileIcon, ShieldAlert, Trash2, Mails, ChevronDown, Settings2, Clock, CalendarClock, CalendarDays, Settings, Loader2, CheckCircle2 } from 'lucide-react';
 import { ago } from '../../lib/time';
 
 const PRIMARY = [
@@ -144,6 +144,8 @@ export default function Sidebar({
       <div className="space-y-0.5">
         <Item icon={Sun} label="Today" active={is('today')} count={todayCount} tone="alert" iconClass="dot-3"
           onClick={() => onNavigate({ type: 'today' })} />
+        <Item icon={Sparkles} label="Important" active={view.type === 'section' && view.id === 'important'} count={counts.important || 0}
+          onClick={() => onNavigate({ type: 'section', id: 'important' })} />
         <Item icon={CalendarDays} label="Calendar" active={view.type === 'calendar'} onClick={() => onNavigate({ type: 'calendar' })} />
         {PRIMARY.map((f) => (
           <Item key={f.key} icon={f.icon} label={f.label} active={is('folder', f.key)}

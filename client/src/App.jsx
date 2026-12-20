@@ -603,7 +603,8 @@ function Mailbox({ user, gmail, profile, setProfile, setGmail, onNotConnected })
   } else if (view.type === 'today') {
     main = <TodayView user={user} overview={overview} loading={syncing} sections={sections} sectionsById={sectionsById}
       onOpen={(t) => setOpenId(t.id)} onNavigate={navigate} onAsk={(q) => navigate({ type: 'ask', q })} onDone={markDone}
-      onAddReminder={() => setReminderDraft({})} remindersKey={calTick} onBrief={() => setBriefOpen(true)} notify={notify} />;
+      onAddReminder={() => setReminderDraft({})} remindersKey={calTick} onBrief={() => setBriefOpen(true)} notify={notify}
+      onAllImportant={() => navigate({ type: 'section', id: 'important' })} />;
   } else if (view.type === 'calendar') {
     main = <CalendarView initialDate={view.date} reloadKey={calTick} notify={notify} onOpen={(id) => setOpenId(id)}
       onAddReminder={(d) => setReminderDraft(d)} />;
@@ -631,7 +632,10 @@ function Mailbox({ user, gmail, profile, setProfile, setGmail, onNotConnected })
         </button>
       </div>
     );
-    const sectionMeta = isSection ? sectionsById[view.id] : null;
+    // "important" is a virtual section (every important mail, kept for good), not one of the user's sections.
+    const sectionMeta = !isSection ? null : view.id === 'important'
+      ? { name: 'Important', description: 'Everything that mattered to you: results, offers, money, account alerts. Kept here for good.' }
+      : sectionsById[view.id];
     // End of the mail kept on this device: say so, and point to the rest in Gmail.
     const atEnd = !list.loading && list.threads.length > 0 && !list.next
       && (isSection || (view.type === 'folder' && view.folder === 'inbox' && list.local));
@@ -656,7 +660,7 @@ function Mailbox({ user, gmail, profile, setProfile, setGmail, onNotConnected })
         subtitle={isSection ? sectionMeta?.description : isSnoozed ? 'Hidden until the time you picked, then back at the top of your inbox.' : view.type === 'search' ? (smart ? 'Gmail search across all your mail (slower)' : 'Instant, from your recent mail: words and meaning') : null}
         threads={list.threads} loading={list.loading} error={list.error} banner={banner || noiseBanner} footer={footer}
         folder={view.type === 'folder' ? view.folder : null}
-        showSection={!isSection && (view.type === 'search' || ['inbox', 'all', 'starred'].includes(view.folder))}
+        showSection={(isSection && view.id === 'important') || (!isSection && (view.type === 'search' || ['inbox', 'all', 'starred'].includes(view.folder)))}
         sections={sections} sectionsById={sectionsById}
         selection={selection} setSelection={setSelection}
         pageInfo={pageInfo} onPrev={prevPage} onNext={nextPage} onRefresh={reload}

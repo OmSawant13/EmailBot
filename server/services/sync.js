@@ -156,12 +156,13 @@ async function classifyDocs(uid, docs, profile) {
 
 // ---------------------------------------------------------------- importance ("does this matter to you?")
 const IMPORTANCE_WINDOW = 14 * 24 * 60 * 60 * 1000; // older mail is history; no need to judge it
-async function rateInto(docs, profile) {
+// windowMs: only mail newer than this is rated (Infinity for the one-off archive fill).
+async function rateInto(docs, profile, windowMs = IMPORTANCE_WINDOW) {
     const now = Date.now();
     // Noise gets the check too: a real result or bank mail that only LOOKED like marketing must not be
     // lost. One-time codes are the exception (they have their own card and never count as "important").
     for (const d of docs) if (d && d.category === 'noise' && isOtpMail(d) && !d.importance) Object.assign(d, { importance: 'low', gist: null });
-    const unrated = docs.filter((d) => d && !d.importance && now - d.date < IMPORTANCE_WINDOW);
+    const unrated = docs.filter((d) => d && !d.importance && now - d.date < windowMs);
     const todo = applyRules(unrated, profile.importanceRules); // your own "important / not important" first
     if (!todo.length) return docs;
     const rated = await rateImportance(todo, { persona: profile.persona }).catch(() => new Map());
@@ -182,6 +183,25 @@ async function repairSubs(uid, profile) {
     }
     if (fixed) console.log(`[Subsections] ${uid.slice(0, 6)}…: fixed ${fixed} mail(s) with a sub-section from another section`);
     return fixed;
+}
+
+// The Important archive (sidebar) covers all mail, not just the last 14 days: older mail gets the same
+// check in the background, newest first, a batch per run (only when the AI has room). Noise is skipped
+// here: misfiled news matters when it's fresh, and that's covered by the 14-day check.
+const ARCHIVE_PER_RUN = 100;
+async function rateOlder(uid, profile) {
+    if (!aiAvailable()) return 0;
+    const now = Date.now();
+    const ids = (await store.listMirror(uid, { inboxOnly: false, fields: ['date', 'category', 'importance'] }))
+        .filter((d) => !d.importance && d.category && d.category !== 'noise' && now - d.date >= IMPORTANCE_WINDOW)
+        .sort((a, b) => b.date - a.date).slice(0, ARCHIVE_PER_RUN).map((d) => d.id);
+    if (!ids.length) return 0;
+    const docs = [...(await store.getThreadDocs(uid, ids)).entries()].map(([id, d]) => ({ id, ...d }));
+    await rateInto(docs, profile, Infinity);
+    const done = docs.filter((d) => d.importance);
+    for (const d of done) await store.patchThreads(uid, [d.id], { importance: d.importance, gist: d.gist || null, importanceBy: d.importanceBy || null });
+    if (done.length) console.log(`[Importance] ${uid.slice(0, 6)}…: archive +${done.length} older mail(s) rated`);
+    return done.length;
 }
 
 // One-time: Noise used to be marked "low" without a look. Clear that (recent mail only, not codes,
@@ -408,6 +428,7 @@ function enrichInBackground(uid, gmail) {
         await repairSubs(uid, profile).catch((err) => console.warn('[Subsections]', err.message));
         if ((profile.noiseCheck || 0) < NOISE_CHECK_VERSION) await recheckNoise(uid).catch((err) => console.warn('[Importance]', err.message));
         await rateRecent(uid, profile).catch((err) => console.warn('[Importance]', err.message));
+        await rateOlder(uid, profile).catch((err) => console.warn('[Importance]', err.message));
         if ((profile.scamCheck || 0) < SCAM_CHECK_VERSION) await recheckScams(uid, profile).catch((err) => console.warn('[Scam]', err.message));
         await reReadGuessed(uid, profile).catch((err) => console.warn('[Re-read]', err.message));
         // Daily catch-up: close tasks that later mail already finished or replaced.
@@ -511,4 +532,4 @@ async function reclassifyAll(uid, onProgress = () => {}) {
     return docs.length;
 }
 
-module.exports = { repairSubs, recheckNoise, rateRecent, recheckScams, repairDueDates, reReadGuessed, applyRisk, syncThreads, syncInbox, reclassifyAll, mirrorDoc, refreshSubsections, refreshSentTo, enrichInBackground, resortMails };
+module.exports = { rateOlder, repairSubs, recheckNoise, rateRecent, recheckScams, repairDueDates, reReadGuessed, applyRisk, syncThreads, syncInbox, reclassifyAll, mirrorDoc, refreshSubsections, refreshSentTo, enrichInBackground, resortMails };

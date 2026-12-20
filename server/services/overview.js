@@ -127,8 +127,9 @@ async function getOverview(uid) {
     const { action, important, done, people, codes } = attention(docs, { now, today: localDate(now), sentTo });
     const noiseToday = docs.filter((d) => d.category === 'noise' && now - d.date < DAY).length;
 
-    const counts = { noise: 0 };
+    const counts = { noise: 0, important: 0 };
     for (const d of docs) {
+        if (d.unread && isImportant(d)) counts.important++; // unread important mail (sidebar badge)
         if (d.category === 'noise') counts.noise++;
         else if (d.unread && d.category) counts[d.category] = (counts[d.category] || 0) + 1;
     }
@@ -152,7 +153,16 @@ async function getOverview(uid) {
     return { action, important, codes, done, woke, people, noiseToday, counts, sections, synced: docs.length };
 }
 
+// "important" is a virtual section: every mail rated important, kept for good (archived mail too),
+// shown with its one-line gist. Codes and likely scams are never in it.
+const isImportant = (d) => d.importance === 'high' && !d.otp && d.risk?.level !== 'danger' && !d.heldAction;
 async function listSectionThreads(uid, sectionId, offset = 0, limit = 50, sub = null) {
+    if (sectionId === 'important') {
+        const docs = (await store.listMirror(uid, { fields: LIST_FIELDS, inboxOnly: false }))
+            .filter(isImportant)
+            .map((d) => (d.gist ? { ...d, snippet: `⭐ ${d.gist}` } : d));
+        return { threads: docs.slice(offset, offset + limit), total: docs.length, nextOffset: offset + limit < docs.length ? offset + limit : null };
+    }
     const docs = (await store.listMirror(uid, { fields: LIST_FIELDS }))
         .filter((d) => d.category === sectionId && (!sub || d.sub === sub));
     return { threads: docs.slice(offset, offset + limit), total: docs.length, nextOffset: offset + limit < docs.length ? offset + limit : null };
