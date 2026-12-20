@@ -37,6 +37,10 @@ app.get('/', (req, res) => {
     res.send('AI Email Agent: Infinite Intelligence Mode Active');
 });
 
+app.get('/healthz', (req, res) => {
+    res.json({ ok: true });
+});
+
 // API routes
 // Any API call = someone is using the app: the store may check for changes made elsewhere.
 const store = require('./services/store');

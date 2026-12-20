@@ -15,13 +15,27 @@ if (typeof tls.setDefaultCACertificates === 'function'
     tls.setDefaultCACertificates([...tls.getCACertificates('default'), ...sysCerts]);
 }
 
-const keyPath = path.resolve(__dirname, '..', process.env.GOOGLE_APPLICATION_CREDENTIALS || 'service-account.json');
+function loadServiceAccount() {
+    const raw = process.env.FIREBASE_SERVICE_ACCOUNT;
+    if (raw && raw.trim()) {
+        const trimmed = raw.trim();
+        const json = trimmed.startsWith('{') ? trimmed : Buffer.from(trimmed, 'base64').toString('utf8');
+        const parsed = JSON.parse(json);
+        if (typeof parsed.private_key === 'string') parsed.private_key = parsed.private_key.replace(/\\n/g, '\n');
+        return parsed;
+    }
+    const candidates = [
+        path.resolve(__dirname, '..', process.env.GOOGLE_APPLICATION_CREDENTIALS || 'service-account.json'),
+        '/etc/secrets/service-account.json', // Render Secret Files default location
+    ];
+    for (const p of candidates) {
+        if (fs.existsSync(p)) return JSON.parse(fs.readFileSync(p, 'utf8'));
+    }
+    throw new Error('Firebase service account not found. Set FIREBASE_SERVICE_ACCOUNT env var or place service-account.json in server/.');
+}
 
 if (!admin.apps.length) {
-    if (!fs.existsSync(keyPath)) {
-        throw new Error(`Firebase service account not found at ${keyPath}. Download it from Firebase console > Project settings > Service accounts.`);
-    }
-    admin.initializeApp({ credential: admin.credential.cert(require(keyPath)) });
+    admin.initializeApp({ credential: admin.credential.cert(loadServiceAccount()) });
 }
 
 const db = admin.firestore();

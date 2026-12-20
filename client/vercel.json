@@ -1,0 +1,19 @@
+{
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "Cross-Origin-Opener-Policy",
+          "value": "same-origin-allow-popups"
+        }
+      ]
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/((?!assets/|brand/|landing/|sw\\.js|favicon\\.svg|og\\.png|robots\\.txt).*)",
+      "destination": "/index.html"
+    }
+  ]
+}
