@@ -69,7 +69,7 @@ function Panel({ p, i, rail }) {
 }
 
 const Label = () => (
-  <p className="text-[13px] font-semibold uppercase tracking-[0.2em]" style={{ color: INK }}>03 — Not one inbox. Yours.</p>
+  <p className="text-[13px] font-semibold uppercase tracking-[0.2em]" style={{ color: INK }}>04 — Not one inbox. Yours.</p>
 );
 
 function useWide(query = '(min-width: 1024px)') {
@@ -157,7 +157,7 @@ export function AskStrip() {
   }, [n, k, q.length, reduce]);
   return (
     <section className="max-w-6xl mx-auto px-6 sm:px-10 py-32">
-      <p className="text-[13px] font-semibold uppercase tracking-[0.2em]" style={{ color: INK }}>04 — Just ask. Hinglish chalega.</p>
+      <p className="text-[13px] font-semibold uppercase tracking-[0.2em]" style={{ color: INK }}>05 — Just ask. Hinglish chalega.</p>
       <p className="mt-10 text-[40px] sm:text-[84px] leading-[0.98] tracking-[-0.03em]" style={{ ...serif, color: INK }}>
         “{q.slice(0, typed)}<span className={`inline-block w-[3px] h-[0.8em] align-baseline ml-1 ${typed < q.length ? 'animate-pulse' : 'opacity-0'}`} style={{ background: SAFFRON }} />”
       </p>
@@ -186,13 +186,15 @@ const KEYS = [
   { k: 'U', name: 'Unsubscribe', d: 'One click. Junk gone for good, not just hidden.' },
   { k: 'T', name: 'No trackers', d: 'Senders can’t see when, where or how often you open their mail.' },
   { k: '✓', name: 'Autopilot', d: 'Paid? Replied? Rescheduled? Your to-do list updates itself, and says why.' },
+  { k: '🔑', name: 'Codes', d: 'An OTP arrives? It waits in a corner with Copy, for 20 minutes. It never leaves the app.' },
+  { k: '👎', name: 'Teach it', d: 'Not important? One tap, and EmailBot remembers that sender. Always important works too.' },
 ];
 export function Keyboard() {
   const [on, setOn] = useState(0);
   const cur = KEYS[on];
   return (
     <section className="max-w-6xl mx-auto px-6 sm:px-10 py-28">
-      <p className="text-[13px] font-semibold uppercase tracking-[0.2em]" style={{ color: INK }}>05 — Built for speed</p>
+      <p className="text-[13px] font-semibold uppercase tracking-[0.2em]" style={{ color: INK }}>07 — Built for speed</p>
       <h2 className="mt-5 text-[44px] sm:text-[84px] leading-[0.9] font-bold tracking-[-0.045em]" style={{ color: INK }}>
         Press a key.<br /><span style={{ ...serif, fontStyle: 'italic' }}>Feel the difference.</span>
       </h2>
@@ -204,7 +206,7 @@ export function Keyboard() {
           </motion.div>
         </AnimatePresence>
       </div>
-      <div className="mt-8 grid grid-cols-4 sm:grid-cols-8 gap-3 sm:gap-4">
+      <div className="mt-8 grid grid-cols-5 lg:grid-cols-10 gap-3 sm:gap-4">
         {KEYS.map((key, i) => (
           <button key={key.k} onPointerEnter={() => setOn(i)} onFocus={() => setOn(i)} onClick={() => setOn(i)} data-cursor="Press"
             className="group relative aspect-square rounded-2xl outline-none" aria-label={key.name}>
@@ -225,13 +227,16 @@ export function Keyboard() {
 // ================================================================== trust
 export function Trust() {
   const rows = [
+    ['Locked, even from us.', 'Mail content is stored encrypted. A leaked database reveals nothing.'],
+    ['Never sends on its own.', 'Drafts are drafts. Every email leaves only when you press Send.'],
+    ['Codes stay here.', 'One-time codes are never forwarded to Telegram, notifications or the brief.'],
     ['No ads. Never sold.', 'Your mail is used for one thing: helping you.'],
     ['Nobody watches you read.', 'Tracking pixels are stripped before a mail is shown.'],
     ['Leave in one click.', 'Delete everything EmailBot stored. Your Gmail stays untouched.'],
   ];
   return (
     <section className="max-w-6xl mx-auto px-6 sm:px-10 py-24">
-      <p className="text-[13px] font-semibold uppercase tracking-[0.2em]" style={{ color: INK }}>06 — Yours, always</p>
+      <p className="text-[13px] font-semibold uppercase tracking-[0.2em]" style={{ color: INK }}>08 — Yours, always</p>
       <div className="mt-8 divide-y" style={{ borderColor: 'rgba(20,18,16,.15)' }}>
         {rows.map(([a, b], i) => (
           <motion.div key={a} initial={{ opacity: 0, x: -30 }} whileInView={{ opacity: 1, x: 0 }} viewport={{ once: true, margin: '-60px' }}

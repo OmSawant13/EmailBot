@@ -48,13 +48,16 @@ The first screen is **Today**. From top to bottom:
 | **Greeting and one-line summary** | "2 important updates, 5 things need you (1 overdue). Next up: Submit lab report, due today." |
 | **▶ Play your brief** | Your day as a 30-second story you tap through. |
 | **This week** | A strip of the next 7 days. Tap a day to see what's due or happening. |
-| **Important** | Things you should *know*, even if there's nothing to do: results, offers, rejections, money in or out, account alerts, meetings that moved. |
+| **Important** | Things you should *know*, even if there's nothing to do: results, offers, rejections, money in or out, account alerts, meetings that moved. When nothing is new, one line links to all of them. |
 | **Needs you** | Things you have to *do*, grouped as Overdue, Today, This week and Later. Tick ✓ when done. |
-| **Your reminders** | Reminders you set yourself. |
+| **Back from snooze** | Mail you snoozed, back at the time you picked. |
 | **Waiting on you** | People who wrote to *you* personally and are waiting for a reply. |
+| **Your reminders** | Reminders you set yourself. |
+| **Waiting on others** | People you wrote to who haven't replied yet. |
+| **Done recently / Older tasks** | What's finished (with Undo), and older tasks, folded away. |
 | **Your sections** | A short summary of each section of your inbox. |
 
-On the left is the normal mail menu (Inbox, Sent, Drafts…), your **Calendar**, and your **sections**.
+On the left: **Today**, **⭐ Important** (every important mail, kept for good), your **Calendar**, the normal mail menu (Inbox, Sent, Drafts…) and your **sections**. Click the EmailBot logo to come back to Today from anywhere.
 
 ---
 
@@ -70,6 +73,7 @@ Some mail asks nothing of you but matters a lot: "Your Semester 5 results are ou
 
 - Press **✓ Got it** to clear one.
 - Mail that only *looks* like a promotion is checked too. If it turns out to matter, it's shown with "found in Noise".
+- **Sidebar → ⭐ Important** keeps *every* important mail, for good: newest first, each with its one-line summary and section. Today shows what's new; this is where you find "that result mail from two weeks ago".
 
 ### 📌 3. Needs you: things you have to do
 Deadlines, payments, forms, interviews and replies become cards with their date. Each card says what to do ("Submit DBMS assignment"), when, and from whom, with buttons like **Join**, **Open form** and **Add to calendar** when the mail has them.
@@ -139,6 +143,7 @@ Everything you'd expect from Gmail: reply, reply all, forward, attachments, arch
 - **Send later** at a chosen time.
 - **Undo send** for a few seconds after pressing Send.
 - **Keyboard shortcuts** like Gmail's (press `?` to see them), and **⌘K** to jump anywhere.
+- **Resize the sidebar** by dragging its edge (double-click to reset); EmailBot remembers the width.
 - Light and dark themes. Works on phones.
 
 ---
@@ -149,7 +154,7 @@ Nothing is ever deleted. When something leaves Today, it's still in its section,
 
 | What | Stays on Today… |
 |---|---|
-| **Important news** | Until you press **Got it**. If you don't: up to 7 days while unread, 3 days after you open it. |
+| **Important news** | Until you press **Got it**. If you don't: up to 7 days while unread, 3 days after you open it. It stays in **Sidebar → ⭐ Important** for good. |
 | **A task a person gave you** (manager, teacher, client) | Until you tick it. If it's past its deadline, it stays as **Overdue** for 14 days. |
 | **A deadline set by a website or system** (application form, portal) | Until you tick it. After the deadline it stays as **Overdue** for 3 days (these deadlines usually close). |
 | **A meeting, interview, exam or event** | Until it has happened. |
@@ -178,9 +183,10 @@ That's it. Open **Today** whenever you want to know what matters.
 
 Plainly, here is what happens with your mail:
 
-- **A copy of your recent mail** (up to your newest 1,500 conversations) is kept on the EmailBot server so sorting, search and Ask are fast. Your mail stays in Gmail as it was.
+- **A copy of your recent mail** (up to your newest 1,500 conversations) is kept in EmailBot's database (Neon Postgres, hosted in Singapore) so sorting, search and Ask are fast. Your mail stays in Gmail as it was.
 - **To understand a mail, its text is sent to an AI service (Groq).** That's how EmailBot knows what a mail says. Teams using this for work should check this with their IT department first.
-- **Your Gmail access key is stored encrypted.** Your Gmail password is never seen or stored.
+- **Your Gmail access key and the content of your mail are stored encrypted** (subject, text, previews, attachment text, summaries). Even someone with access to the database can't read them. Your Gmail password is never seen or stored.
+- **The app itself has limited database access:** it can read and save mail records, but it can't delete tables or change how the database is built.
 - ✋ **EmailBot never sends an email by itself.** Every email is sent only when you press Send (or at the time you scheduled).
 - 🔑 **One-time codes never leave the app** (no Telegram, no notifications).
 - 🗑 **Delete everything** in **Settings → Your data**. This removes all EmailBot data about you and disconnects Gmail. Your Gmail itself is not touched.
@@ -191,7 +197,7 @@ Plainly, here is what happens with your mail:
 
 EmailBot is checked automatically every time it changes:
 
-- **81 automatic checks of its rules.** For example: an old "meeting today" mail is not shown as due today; your manager's overdue task stays until you tick it; a scam's task is never shown; a code disappears after 20 minutes.
+- **86 automatic checks of its rules.** For example: an old "meeting today" mail is not shown as due today; your manager's overdue task stays until you tick it; a scam's task is never shown; a code disappears after 20 minutes; stored mail decrypts exactly and can't be tampered with.
 - **30 real-style emails** (student, office, bank, travel, court, family, shopping, marketing) checked against the correct answer for importance, dates, tasks and scams. Current score: **30 of 30**.
 - **31 checks of Write with AI**: right dates, no made-up names or promises, blanks for missing details, ignores hidden instructions inside a mail. Current score: **31 of 31**.
 
@@ -230,6 +236,9 @@ Open the mail and press **Always important**. Everything from that sender will b
 **Why did a task disappear by itself?**
 Either it was done automatically (you'll find it under **Done recently** with the reason, and you can undo it), or its time on Today ended (see the table above). It's never deleted.
 
+**How do alerts work?**
+In **Settings → Alerts**, turn on notifications for this browser or connect Telegram. You get a message when something important arrives, when a task is due today or tomorrow, or when a mail looks like a scam, plus a morning brief at the time you choose. Each mail alerts you once.
+
 **Is my OTP safe?**
 Codes are shown only inside the app, for 20 minutes, and never sent anywhere else.
 
@@ -242,9 +251,13 @@ Yes, for reading mail and for Ask. Write with AI can also write in Hinglish.
 
 This part is for whoever runs EmailBot. The technical design is described in [docs/TECHNICAL.md](docs/TECHNICAL.md) (parts of it describe an earlier version).
 
-**You need:** Node.js 22.5 or newer (the built-in database needs it), a Google Cloud project with the Gmail API turned on, a Firebase project (for sign-in), and a Groq API key. Telegram is optional.
+**You need:** Node.js 22.5 or newer, a Neon Postgres database (free plan is enough for a pilot), a Google Cloud project with the Gmail API turned on, a Firebase project (for sign-in), and a Groq API key. Telegram is optional.
 
 1. **Settings:** copy `server/.env.example` to `server/.env` and fill it in. Each line in that file explains what it's for. Never share or commit `.env`.
+   - **Database:** link your Neon project and pull its connection strings (the comments in `.env.example` show the two commands). The tables are created automatically on first start, or with `npm run db:migrate`.
+   - **Moving from the old local SQLite store?** Run `npm run db:copy-sqlite` once. It copies everything into Neon and checks the copy; the SQLite file is only read.
+   - **Upgrading older data:** `npm run db:upgrade-storage` moves embeddings into the compact pgvector column and encrypts stored mail content, checking every row. New data is stored this way automatically.
+   - **Testing:** use the Neon `dev` branch (`neon checkout dev`) so tests never touch real data.
 2. **Start the server:**
    ```
    cd server
@@ -259,10 +272,17 @@ This part is for whoever runs EmailBot. The technical design is described in [do
    ```
 4. Open **http://localhost:5173**.
 
+**Good to know when running it:**
+- **Keep `APP_SECRET` safe and backed up.** It encrypts Gmail sign-ins *and* stored mail content. If it's lost, stored mail text can't be read (it can be re-synced from Gmail, but users must reconnect).
+- **Use a limited database role for the app** (`emailbot_app`, read/write rows only). `.env.example` shows the two commands. Schema changes use the owner connection (`DATABASE_URL_UNPOOLED`).
+- **Neon free plan:** 1 GB storage and 100 compute hours per project per month, 5 GB of data transfer. EmailBot lets the database sleep when nothing is happening, and keeps a fast copy in the server's memory. Check usage in the Neon Console during a pilot.
+- **After a restart,** screens are ready in well under a second; search data (embeddings, mail text) finishes loading in the background within about a minute.
+- **Never paste a database URL, token or key into chat or a ticket.** If one leaks, reset it (`neon roles reset-password <role>`) and update `.env`.
+
 **Checks before you change anything:**
 ```
 cd server
-npm test              # the 81 rule checks (fast, free)
+npm test              # the 86 rule checks (fast, free)
 npm run eval          # the 30 real-style emails (uses a little AI quota)
 npm run eval:writer   # Write with AI checks (uses a little AI quota)
 ```

@@ -20,7 +20,7 @@ async function retrieve(uid, query, { limit = 8, minScore = 0.78 } = {}) {
 
     // Re-rank the top candidates with a keyword boost from subject/text.
     const pool = scored.slice(0, Math.max(limit * 4, 30));
-    const docs = await store.getThreadDocs(uid, pool.map((s) => s.id));
+    const docs = await store.getCachedDocs(uid, pool.map((s) => s.id), { text: true }); // from memory, no round trip
     const words = tokens(query);
     const ranked = pool
         .map((s) => {
@@ -66,12 +66,15 @@ async function ask(uid, question) {
     // even when no mail *sounds* like the question.
     const today = localDate();
     const mirror = await store.listMirror(uid, {
-        fields: ['subject', 'from', 'date', 'snippet', 'text', 'attachText', 'due', 'actionTitle', 'actionDone', 'facts', 'category'],
+        fields: ['subject', 'from', 'date', 'snippet', 'due', 'actionTitle', 'actionDone', 'facts', 'category'],
     });
-    const upcoming = mirror
+    const soon = mirror
         .filter((d) => d.due && d.due >= today && !d.actionDone && d.category !== 'noise')
         .sort((a, b) => a.due.localeCompare(b.due))
         .slice(0, UPCOMING_MAX);
+    // Full text only for these few (it lives in the database, not in memory).
+    const full = await store.getCachedDocs(uid, soon.map((d) => d.id), { text: true }); // from memory
+    const upcoming = soon.map((d) => ({ ...d, text: full.get(d.id)?.text, attachText: full.get(d.id)?.attachText }));
 
     const docs = [];
     const seen = new Set();

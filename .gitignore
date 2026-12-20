@@ -17,3 +17,4 @@ firebase-debug.log
 # Local embedding model cache & local SQLite store
 server/.models/
 server/.data/
+.neon

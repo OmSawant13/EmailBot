@@ -136,12 +136,25 @@ async function generateJSON(system, prompt, opts = {}) {
     return JSON.parse(stripThinking(text));
 }
 
+// Someone is waiting on screen (Ask): each model gets a few seconds of waiting for its budget at
+// most, then the next model is tried; if all are busy, fail fast with a clear message.
 async function generateText(system, prompt, opts = {}) {
-    // Prefer the answer model, but use any model with budget left rather than make the user wait.
     const models = [ANSWER_MODEL, ...SORT_MODELS.filter((m) => m !== ANSWER_MODEL)];
-    const text = await chat([{ role: 'system', content: system }, { role: 'user', content: prompt }],
-        { model: models, temperature: 0.2, ...opts });
-    return stripThinking(text);
+    let last = null;
+    for (const model of models) {
+        try {
+            const text = await chat([{ role: 'system', content: system }, { role: 'user', content: prompt }],
+                { model, temperature: 0.2, maxWaitMs: 8000, ...opts });
+            return stripThinking(text);
+        } catch (err) {
+            last = err;
+            if (!(err instanceof AiBusyError) && !/rate limit|429|tokens per (day|minute)/i.test(err.message)) throw err;
+        }
+    }
+    const busy = new Error('The AI is busy right now. Try again in a minute.');
+    busy.busy = true;
+    busy.cause = last;
+    throw busy;
 }
 
 // ---------------------------------------------------------------- embeddings

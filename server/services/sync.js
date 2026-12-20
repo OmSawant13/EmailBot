@@ -336,12 +336,14 @@ async function syncThreads(uid, gmail, refs, { profile } = {}) {
 const REREAD_PER_RUN = 24;
 async function reReadGuessed(uid, profile) {
     if (!profile.sections) return 0;
-    const guessed = (await store.listMirror(uid, { inboxOnly: false, fields: ['sortedBy', 'date', 'subject', 'text', 'snippet', 'action', 'due', 'facts'] }))
+    const guessed = (await store.listMirror(uid, { inboxOnly: false, fields: ['sortedBy', 'date', 'subject', 'snippet', 'action', 'due', 'facts'] }))
         .filter((d) => d.sortedBy === 'keywords' || d.sortedBy === 'neighbours')
         .sort((a, b) => b.date - a.date);
     if (!guessed.length) return 0;
     if (!aiAvailable()) {
-        const patches = guessed.filter((d) => d.action && !d.due).map((d) => ({ d, when: parseDue(`${d.subject} ${d.text || d.snippet || ''}`, d.date) })).filter((x) => x.when);
+        const undated = guessed.filter((d) => d.action && !d.due);
+        const texts = await store.getThreadDocs(uid, undated.map((d) => d.id)); // text only for these
+        const patches = undated.map((d) => ({ d, when: parseDue(`${d.subject} ${texts.get(d.id)?.text || d.snippet || ''}`, d.date) })).filter((x) => x.when);
         for (const { d, when } of patches) await store.patchThreads(uid, [d.id], { due: when.due, ...(when.time ? { facts: { ...(d.facts || {}), time: when.time } } : {}) });
         return 0;
     }

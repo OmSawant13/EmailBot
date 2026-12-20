@@ -24,6 +24,7 @@ const { z } = require('zod');
 
 const { admin } = require('./config/firebase');
 const store = require('./services/store');
+store.keepFresh(); // the MCP server runs on demand: always see changes the main server made
 const gm = require('./services/gmail');
 const { getGmail } = require('./services/gmailAccount');
 const { getOverview, listSectionThreads } = require('./services/overview');

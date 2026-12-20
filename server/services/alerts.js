@@ -153,7 +153,7 @@ async function onTelegramMessage(msg) {
         if (msg?.chat?.id) await telegram('sendMessage', { chat_id: msg.chat.id, text: 'Hi! Open EmailBot → Settings → Alerts → Connect Telegram to link this chat.' }).catch(() => {});
         return;
     }
-    for (const uid of store.allUserIds()) {
+    for (const uid of await store.allUserIds()) {
         const p = await store.getProfile(uid);
         if (p.telegramLink?.code === m[1] && p.telegramLink.expires > Date.now()) {
             const name = [msg.chat.first_name, msg.chat.last_name].filter(Boolean).join(' ') || msg.chat.username || 'Telegram';
@@ -172,7 +172,7 @@ async function onTelegramButton(cb) {
     const answer = (text) => telegram('answerCallbackQuery', { callback_query_id: cb.id, text }).catch(() => {});
     if (!m || !chatId) return answer('');
     let uid = null;
-    for (const id of store.allUserIds()) { if ((await store.getProfile(id)).telegram?.chatId === chatId) { uid = id; break; } }
+    for (const id of await store.allUserIds()) { if ((await store.getProfile(id)).telegram?.chatId === chatId) { uid = id; break; } }
     if (!uid) return answer('This chat isn’t linked to EmailBot any more.');
     const doc = (await store.getThreadDocs(uid, [m[2]])).get(m[2]);
     const email = doc?.from?.email;

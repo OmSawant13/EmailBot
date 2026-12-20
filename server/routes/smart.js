@@ -336,8 +336,8 @@ router.post('/ask', auth, async (req, res) => {
         res.json(await ask(req.uid, question));
     } catch (err) {
         console.error('[Ask]', err.message);
-        const unavailable = /unavailable|GROQ|401|403/i.test(err.message);
-        res.status(unavailable ? 503 : 500).json({ error: unavailable ? 'AI is not available right now.' : 'Could not answer that.' });
+        const unavailable = err.busy || /unavailable|GROQ|401|403/i.test(err.message);
+        res.status(unavailable ? 503 : 500).json({ error: err.busy ? err.message : unavailable ? 'AI is not available right now.' : 'Could not answer that.' });
     }
 });
 

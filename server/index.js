@@ -38,6 +38,9 @@ app.get('/', (req, res) => {
 });
 
 // API routes
+// Any API call = someone is using the app: the store may check for changes made elsewhere.
+const store = require('./services/store');
+app.use('/api', (req, res, next) => { store.touch(); next(); });
 app.use('/api', draftRoutes);
 app.use('/api', emailRoutes);
 app.use('/api', historyRoutes);
@@ -57,6 +60,7 @@ app.listen(PORT, () => {
     warmEmbeddings().catch((err) => console.warn('[AI] Embedding model failed to load:', err.message));
     scheduler.start(); // snooze wake-ups, scheduled sends, waiting-on-reply
     live.startBackground(); // new mail is processed and alerted even when no tab is open
+    store.warmUp().then((w) => console.log(`[DB] ready: ${w.users} user(s) loaded in ${w.ms} ms`)).catch((err) => console.warn('[DB] warm-up failed:', err.message));
     startTelegramBot(); // only if TELEGRAM_BOT_TOKEN is set
     smartRoutes.resumeSorting().catch((err) => console.warn('[Sections] resume failed:', err.message));
 });

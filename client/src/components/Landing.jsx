@@ -7,6 +7,7 @@ import ParticleHero from './landing/ParticleHero';
 import { ReadAlong, XRay } from './landing/Scenes';
 import { PersonaRail, AskStrip, Keyboard, Trust } from './landing/Scenes2';
 import { BuiltBy, Faq } from './landing/Scenes3';
+import { NeverMiss, WriteLine } from './landing/Scenes4';
 
 // Marketing page shown before sign-in. "Paper & ink": warm paper, black ink, saffron as a
 // highlighter pen. Scroll drives the story (smooth-scrolled with Lenis). All names and mails
@@ -80,8 +81,10 @@ export default function Landing({ onLogin, loading }) {
         <ParticleHero onLogin={onLogin} loading={loading} />
         <ReadAlong />
         <XRay />
+        <NeverMiss />
         <PersonaRail />
         <AskStrip />
+        <WriteLine />
         <Keyboard />
         <Trust />
         <BuiltBy />

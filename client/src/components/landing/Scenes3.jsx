@@ -26,7 +26,7 @@ const DEV = {
 export function BuiltBy() {
   return (
     <section className="max-w-6xl mx-auto px-6 sm:px-10 py-28">
-      <p className="text-[13px] font-semibold uppercase tracking-[0.2em]" style={{ color: INK }}>07 — Built by</p>
+      <p className="text-[13px] font-semibold uppercase tracking-[0.2em]" style={{ color: INK }}>09 — Built by</p>
       <div className="mt-10 grid lg:grid-cols-[1fr_1.15fr] gap-12 items-start">
         <motion.h2 initial={{ opacity: 0, y: 30 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: '-80px' }} transition={{ duration: 0.9, ease }}
           className="text-[44px] sm:text-[76px] leading-[0.92] font-bold tracking-[-0.045em]" style={{ color: INK }}>
@@ -76,7 +76,8 @@ export function BuiltBy() {
 // ================================================================== FAQ
 // Honest answers to what stops people from clicking "Continue with Google".
 const FAQ = [
-  ['Is my mail safe?', 'EmailBot keeps a copy of your recent mail on its server so sorting, search and answers are instant. Mail text is sent to our AI provider only to sort it and answer your questions. It is never used for ads and never sold.'],
+  ['Is my mail safe?', 'EmailBot keeps a copy of your recent mail in its database so sorting, search and answers are instant. The content of your mail (subjects, text, previews) is stored encrypted, so the database alone reveals nothing. To understand a mail, its text is sent to our AI provider; it is never used for ads or sold.'],
+  ['How do alerts work?', 'In Settings → Alerts, turn on notifications for your browser or connect Telegram. You get a message when something important arrives, when a task is due today or tomorrow, or when a mail looks like a scam, plus a morning brief at the time you choose. Each mail alerts you once, and one-time codes are never sent anywhere.'],
   ['Does EmailBot change anything in my Gmail?', 'Only when you ask it to: archive, mark as read, snooze, send, or unsubscribe. Sorting into sections happens inside EmailBot; your Gmail folders stay as they are.'],
   ['Can I leave and take my data with me?', 'Yes. Settings → “Delete my data and disconnect” removes everything EmailBot stored, in one click. Your Gmail itself is not touched.'],
   ['Why does Google show an “unverified app” warning?', 'EmailBot is new and still going through Google’s review. Until then, Google shows that screen. Click “Advanced” → “Go to EmailBot” to continue.'],
@@ -110,7 +111,7 @@ export function Faq() {
   const [open, setOpen] = useState(0);
   return (
     <section className="max-w-6xl mx-auto px-6 sm:px-10 py-24">
-      <p className="text-[13px] font-semibold uppercase tracking-[0.2em]" style={{ color: INK }}>08 — Questions</p>
+      <p className="text-[13px] font-semibold uppercase tracking-[0.2em]" style={{ color: INK }}>10 — Questions</p>
       <h2 className="mt-5 mb-10 text-[44px] sm:text-[76px] leading-[0.92] font-bold tracking-[-0.045em]" style={{ color: INK }}>
         Fair <span style={{ ...serif, fontStyle: 'italic', fontWeight: 400 }}>questions.</span>
       </h2>

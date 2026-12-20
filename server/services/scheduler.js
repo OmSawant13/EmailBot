@@ -81,7 +81,7 @@ async function tick() {
     if (running) return;
     running = true;
     try {
-        for (const uid of store.allUserIds()) {
+        for (const uid of await store.allUserIds()) {
             await forUser(uid).catch(async (err) => {
                 if (isAuthError(err)) await forgetConnection(uid).catch(() => {});
                 else console.warn('[Scheduler]', uid.slice(0, 6), err.message);

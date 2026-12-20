@@ -15,6 +15,8 @@ const BACKGROUND_MS = 2 * 60 * 1000;
 const HEARTBEAT_MS = 25000;
 const watchers = new Map(); // uid -> { clients: Set(res), timer } — open tabs
 const busy = new Set(); // uids being checked right now (live and background share this)
+const savedAt = new Map(); // uid -> when Gmail's position was last saved without new mail
+const HISTORY_SAVE_MS = 30 * 60 * 1000;
 
 const send = (res, event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 function toTabs(uid, event, data) {
@@ -49,7 +51,16 @@ async function checkForMail(uid) {
             changed = true;
             next = (await gmail.users.getProfile({ userId: 'me' })).data.historyId;
         }
-        if (!changed) { if (next !== profile.historyId) await store.updateProfile(uid, { historyId: next }); return; }
+        if (!changed) {
+            // Gmail's position moves often with nothing new for us (labels, reads elsewhere). Saving it
+            // every time would keep the database awake; at most every 30 min is enough (on a restart
+            // we simply re-read a little more history).
+            if (next !== profile.historyId && Date.now() - (savedAt.get(uid) || 0) > HISTORY_SAVE_MS) {
+                await store.updateProfile(uid, { historyId: next });
+                savedAt.set(uid, Date.now());
+            }
+            return;
+        }
 
         const before = new Set((await store.listMirror(uid, { fields: ['id'] })).map((d) => d.id));
         const processed = await syncInbox(uid, gmail, { max: 100 }); // only changed threads are fetched; a burst of mail isn't cut off
@@ -83,7 +94,7 @@ let backgroundTimer = null;
 function startBackground() {
     if (backgroundTimer) return;
     const round = async () => {
-        for (const uid of store.allUserIds()) {
+        for (const uid of await store.allUserIds()) {
             if (watchers.has(uid)) continue; // an open tab is already checking every few seconds
             const [rec, profile] = await Promise.all([store.getGmailRecord(uid).catch(() => null), store.getProfile(uid)]);
             if (!rec?.refreshToken || profile.setup?.state !== 'done') continue;
