@@ -16,13 +16,14 @@ const express = require('express');
 const { verifyFirebaseToken } = require('../middleware/auth');
 const { requireGmail, gmailError } = require('../middleware/gmail');
 const store = require('../services/store');
-const { syncInbox, syncThreads, reclassifyAll, refreshSubsections, refreshSentTo } = require('../services/sync');
+const { syncInbox, syncThreads, reclassifyAll, refreshSubsections, refreshSentTo, resortMails } = require('../services/sync');
 const { listThreadIds } = require('../services/gmail');
 const { getGmail, forgetConnection } = require('../services/gmailAccount');
 const { isAuthError } = require('../services/gmail');
 const { subscribe } = require('../services/live');
+const { setTask, endTask } = require('../services/activity');
 const { admin } = require('../config/firebase');
-const { discoverSections, sanitizeSections } = require('../services/sections');
+const { discoverSections, sanitizeSections, assignSubsection } = require('../services/sections');
 const { ask, retrieve } = require('../services/rag');
 const { searchLocal } = require('../services/search');
 const { aiStatus } = require('../config/ai');
@@ -43,7 +44,7 @@ const sortAgain = new Set(); // sections changed again while a sort was running
 function startSort(uid) {
     if (sortJobs.has(uid)) { sortAgain.add(uid); return; }
     sortJobs.add(uid);
-    const progress = (done, total) => store.updateProfile(uid, { setup: { state: 'sorting', done, total } });
+    const progress = (done, total) => { setTask(uid, 'sort', 'Sorting your mail', done, total); return store.updateProfile(uid, { setup: { state: 'sorting', done, total } }); };
     (async () => {
         let lastError = null;
         do {
@@ -56,6 +57,7 @@ function startSort(uid) {
                 try {
                     await reclassifyAll(uid, progress);
                     // Then split each section into sub-sections (e.g. Exams, Assignments).
+                    setTask(uid, 'sort', 'Organising sub-sections');
                     await refreshSubsections(uid).catch((err) => console.warn('[Subsections]', err.message));
                     lastError = null;
                     break;
@@ -69,7 +71,7 @@ function startSort(uid) {
         await store.updateProfile(uid, { setup: lastError
             ? { state: 'sorting', retryAt: Date.now() + 5 * 60 * 1000 }
             : { state: 'done', retryAt: null } }).catch(() => {});
-    })().finally(() => sortJobs.delete(uid));
+    })().finally(() => { sortJobs.delete(uid); endTask(uid, 'sort'); });
 }
 
 // Background fill: grows the local copy to the newest MIRROR_TARGET inbox conversations
@@ -92,16 +94,23 @@ async function healIfNeeded(uid, profile) {
             const gmail = await getGmail(uid);
             await refreshSentTo(uid, gmail);
             const refs = await listThreadIds(gmail, { folder: 'inbox', max: MIRROR_TARGET });
-            for (let i = 0; i < refs.length; i += 25) added += await syncThreads(uid, gmail, refs.slice(i, i + 25));
+            for (let i = 0; i < refs.length; i += 25) {
+                setTask(uid, 'backfill', 'Reading older mail', i, refs.length);
+                added += await syncThreads(uid, gmail, refs.slice(i, i + 25));
+            }
+            endTask(uid, 'backfill');
             await store.updateProfile(uid, { backfillAt: Date.now() });
             console.log(`[Backfill] ${uid.slice(0, 6)}: ${refs.length} inbox threads checked, ${added} new/updated`);
         }
-        if (noSubs || added > 100) await refreshSubsections(uid);
+        if (noSubs || added > 100) {
+            setTask(uid, 'backfill', 'Organising sub-sections');
+            await refreshSubsections(uid);
+        }
         healed.add(uid);
     })().catch(async (err) => {
         if (isAuthError(err)) await forgetConnection(uid).catch(() => {}); // the page will ask to reconnect
         console.warn('[Backfill]', err.message);
-    }).finally(() => healJobs.delete(uid));
+    }).finally(() => { healJobs.delete(uid); endTask(uid, 'backfill'); });
 }
 
 router.get('/profile', auth, async (req, res) => {
@@ -209,7 +218,9 @@ router.post('/threads/:id/section', auth, async (req, res) => {
         const doc = (await store.getThreadDocs(req.uid, [req.params.id])).get(req.params.id);
         if (!doc) return res.status(404).json({ error: 'Mail not synced yet' });
 
-        await store.patchThreads(req.uid, [req.params.id], { category: sectionId, sortedBy: 'user' });
+        // Its sub-section must come from the new section (an old one would be counted nowhere).
+        const sub = assignSubsection(doc.embedding, p.subsections?.[sectionId]) || null;
+        await store.patchThreads(req.uid, [req.params.id], { category: sectionId, sub, sortedBy: 'user' });
         if (Array.isArray(doc.embedding)) {
             await store.addCorrection(req.uid, req.params.id, {
                 embedding: doc.embedding, sectionId, from: doc.from?.email || '', subject: doc.subject || '',
@@ -227,7 +238,13 @@ router.post('/threads/:id/section', auth, async (req, res) => {
 router.post('/threads/:id/done', auth, async (req, res) => {
     if (!/^[a-zA-Z0-9_-]+$/.test(req.params.id)) return res.status(400).json({ error: 'Bad id' });
     try {
-        await store.patchThreads(req.uid, [req.params.id], { actionDone: req.body?.done !== false });
+        const done = req.body?.done !== false;
+        // Un-ticking something EmailBot closed on its own: remember, and never auto-close it again.
+        const prev = (await store.getThreadDocs(req.uid, [req.params.id])).get(req.params.id);
+        await store.patchThreads(req.uid, [req.params.id], {
+            actionDone: done, actionDoneAt: done ? Date.now() : null,
+            ...(!done && prev?.autoDone ? { autoDone: null, autoUndone: true } : {}),
+        });
         res.json({ success: true });
     } catch (err) {
         console.error('[Done]', err.message);
@@ -247,6 +264,60 @@ router.get('/live', async (req, res) => {
     }
     if (!(await store.getGmailRecord(uid).catch(() => null))) return res.status(409).json({ code: 'GMAIL_NOT_CONNECTED' });
     subscribe(uid, req, res);
+});
+
+// Senders whose mail is hidden as marketing, most frequent first (for the Noise screen).
+router.get('/senders/hidden', auth, async (req, res) => {
+    try {
+        const docs = await store.listMirror(req.uid, { inboxOnly: false, fields: ['from', 'sortedBy', 'date'] });
+        const by = new Map();
+        for (const d of docs) {
+            if (d.sortedBy !== 'marketing' || !d.from?.email) continue;
+            const k = d.from.email.toLowerCase();
+            const s = by.get(k) || { email: k, names: new Set(), count: 0, last: 0 };
+            s.names.add(d.from.name || k);
+            s.count++;
+            s.last = Math.max(s.last, d.date || 0);
+            by.set(k, s);
+        }
+        // One address that sends under many names (e.g. social notifications "X via …") is shown
+        // as its company domain, so it doesn't look like a person is being hidden.
+        const senders = [...by.values()].map(({ names, ...rest }) => ({
+            ...rest, name: names.size > 1 ? rest.email.split('@')[1].replace(/^(mail|email|e|news|notifications?|messages?-?noreply|noreply)\./, '') : [...names][0],
+        }));
+        // Same display name from several addresses (e.g. two LinkedIn notification addresses) = one entry.
+        const merged = new Map();
+        for (const x of senders) {
+            const m = merged.get(x.name) || { name: x.name, emails: [], count: 0, last: 0 };
+            m.emails.push(x.email);
+            m.count += x.count;
+            m.last = Math.max(m.last, x.last);
+            merged.set(x.name, m);
+        }
+        const list = [...merged.values()].map((m) => ({ ...m, email: m.emails[0] }));
+        res.json({ senders: list.sort((a, b) => b.count - a.count).slice(0, 12), total: list.reduce((n, x) => n + x.count, 0) });
+    } catch (err) {
+        console.error('[Hidden senders]', err.message);
+        res.status(500).json({ error: 'Could not load hidden senders.' });
+    }
+});
+
+// "Always show this sender": never treat their mail as marketing again; re-sort what's hidden.
+router.post('/senders/keep', auth, async (req, res) => {
+    const email = String(req.body?.email || '').toLowerCase().trim();
+    if (!/^[^@\s]+@[^@\s]+$/.test(email)) return res.status(400).json({ error: 'Bad sender' });
+    try {
+        await store.setSenderRule(req.uid, email, 'keep');
+        const hidden = (await store.listMirror(req.uid, { inboxOnly: false, fields: ['from', 'sortedBy'] }))
+            .filter((d) => d.from?.email?.toLowerCase() === email && d.sortedBy === 'marketing');
+        res.json({ success: true, resorting: hidden.length });
+        if (hidden.length) {
+            resortMails(req.uid, hidden.map((d) => d.id)).catch((err) => console.warn('[Keep]', err.message));
+        }
+    } catch (err) {
+        console.error('[Keep]', err.message);
+        res.status(500).json({ error: 'Could not update this sender.' });
+    }
 });
 
 router.post('/sync', withGmail, async (req, res) => {

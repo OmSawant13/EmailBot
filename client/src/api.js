@@ -49,6 +49,42 @@ export const moveToSection = (threadId, sectionId, rememberSender) =>
   call('post', `/api/threads/${threadId}/section`, { sectionId, rememberSender });
 export const syncInbox = () => call('post', '/api/sync');
 export const markDone = (threadId, done = true) => call('post', `/api/threads/${threadId}/done`, { done });
+export const keepSender = (email) => call('post', '/api/senders/keep', { email });
+export const hiddenSenders = () => call('get', '/api/senders/hidden');
+// Power features
+export const getStatus = () => call('get', '/api/status');
+export const pastTasks = (offset = 0) => call('get', `/api/tasks/past?offset=${offset}`);
+export const markSafe = (id) => call('post', `/api/threads/${id}/safe`);
+export const getAlerts = () => call('get', '/api/alerts');
+export const addPush = (subscription, label) => call('post', '/api/alerts/push', { subscription, label });
+export const removePush = (endpoint) => call('delete', '/api/alerts/push', { endpoint });
+export const setAlertPrefs = (prefs) => call('patch', '/api/alerts/prefs', prefs);
+export const linkTelegram = () => call('post', '/api/alerts/telegram/link');
+export const unlinkTelegram = () => call('delete', '/api/alerts/telegram');
+export const testAlert = () => call('post', '/api/alerts/test');
+export const getBrief = () => call('get', '/api/brief');
+export const setBriefPrefs = (prefs) => call('patch', '/api/brief/prefs', prefs);
+export const sendBriefNow = () => call('post', '/api/brief/send');
+export const seenImportant = (id, undo = false) => call('post', `/api/threads/${id}/seen-important`, { undo });
+export const listReminders = () => call('get', '/api/reminders');
+export const createReminder = (r) => call('post', '/api/reminders', r);
+export const updateReminder = (id, patch) => call('patch', `/api/reminders/${id}`, patch);
+export const deleteReminder = (id) => call('delete', `/api/reminders/${id}`);
+export const getCalendar = (from, to) => call('get', `/api/calendar?from=${from}&to=${to}`);
+export const getRules = () => call('get', '/api/rules');
+export const deleteRule = (email, kind) => call('delete', '/api/rules', { email, kind });
+export const setImportanceRule = (email, level) => call('post', '/api/importance-rules', { email, level });
+export const removeImportanceRule = (email) => call('delete', '/api/importance-rules', { email });
+export const bulkSection = (id, action, sub) => call('post', `/api/sections/${encodeURIComponent(id)}/bulk`, { action, sub });
+export const snoozeThread = (id, until) => call('post', `/api/threads/${id}/snooze`, { until });
+export const listSnoozed = () => call('get', '/api/snoozed');
+export const getWaiting = () => call('get', '/api/waiting');
+export const dismissWaiting = (id) => call('post', `/api/waiting/${id}/dismiss`);
+export const scheduleSend = (fields, sendAt) => call('post', '/api/schedule', { fields, sendAt });
+export const listScheduled = () => call('get', '/api/scheduled');
+export const cancelScheduled = (draftId) => call('delete', `/api/scheduled/${encodeURIComponent(draftId)}`);
+export const unsubscribe = (threadId) => call('post', `/api/threads/${threadId}/unsubscribe`);
+export const deleteMyData = () => call('delete', '/api/data');
 
 // RAG
 export const askInbox = (question) => call('post', '/api/ask', { question });
@@ -78,3 +114,5 @@ export async function downloadAttachment(messageId, attachment) {
 
 // Paused AI drafter (kept for later)
 export const generateDraft = (payload) => call('post', '/api/generate-draft', payload);
+export const aiWrite = (payload) => call('post', '/api/ai/write', payload);
+export const aiRefine = (payload) => call('post', '/api/ai/refine', payload);

@@ -9,7 +9,13 @@ const { GMAIL_SCOPES, CLIENT_URL, isConfigured, oauthClient } = require('../conf
 const { sign, verify } = require('../services/secrets');
 const { saveConnection, getStatus, forgetConnection } = require('../services/gmailAccount');
 
+const fs = require('fs');
+const path = require('path');
+
 const router = express.Router();
+const logFailure = (status, why) => {
+    try { fs.appendFileSync(path.join(__dirname, '..', '.data', 'oauth.log'), `${new Date().toISOString()} ${status} ${why}\n`); } catch { /* best effort */ }
+};
 
 router.get('/google/status', verifyFirebaseToken, async (req, res) => {
     if (!isConfigured()) return res.status(500).json({ error: 'Server is missing GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET.' });
@@ -38,22 +44,27 @@ router.post('/google/connect', verifyFirebaseToken, (req, res) => {
 });
 
 router.get('/google/callback', async (req, res) => {
-    const back = (status) => res.redirect(`${CLIENT_URL}/?gmail=${status}`);
+    // Say exactly why it failed (screen + server log), instead of a generic "try again".
+    const back = (status, why) => {
+        if (why) console.error(`[Google] callback failed (${status}): ${why}`);
+        if (why) logFailure(status, why);
+        res.redirect(`${CLIENT_URL}/?gmail=${status}${why ? `&why=${encodeURIComponent(String(why).slice(0, 160))}` : ''}`);
+    };
+    if (req.query.error) return back(req.query.error === 'access_denied' ? 'denied' : 'error', req.query.error);
     const state = verify(req.query.state);
-    if (!state?.uid) return back('error');
-    if (req.query.error) return back('denied');
+    if (!state?.uid) return back('expired', 'sign-in link expired or invalid state');
 
     try {
         const { tokens } = await oauthClient().getToken(String(req.query.code || ''));
         const granted = (tokens.scope || '').split(' ');
         if (!GMAIL_SCOPES.every((s) => granted.includes(s))) return back('missing_scopes');
-        if (!tokens.refresh_token) return back('error');
+        if (!tokens.refresh_token) return back('error', 'Google did not return a refresh token');
         const email = await saveConnection(state.uid, tokens);
         console.log(`[Google] Gmail connected for ${state.uid} (${email})`);
         back('connected');
     } catch (err) {
-        console.error('[Google] callback:', err.message);
-        back('error');
+        const detail = err.response?.data?.error_description || err.response?.data?.error || err.message;
+        back('error', detail);
     }
 });
 

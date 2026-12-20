@@ -43,14 +43,33 @@ async function getGmail(uid) {
     return gmail;
 }
 
+// True unless Google confirms the refresh token is dead. Network trouble counts as "still valid".
+async function stillValid(stored) {
+    try {
+        const auth = oauthClient();
+        auth.setCredentials({ refresh_token: decrypt(stored.refreshToken) });
+        const { token } = await auth.getAccessToken();
+        return Boolean(token);
+    } catch (err) {
+        return !/invalid_grant|invalid_token|unauthorized_client/i.test(`${err?.response?.data?.error || ''} ${err?.message || ''}`);
+    }
+}
+
 // Called when Google rejects the refresh token (user revoked access, password change, ...).
+// Automatic calls double-check with Google first, so a passing error never disconnects anyone.
+// Returns true if the connection was really removed.
 async function forgetConnection(uid, { revoke = false } = {}) {
     clients.delete(uid);
     const stored = await store.getGmailRecord(uid);
+    if (!revoke && stored?.refreshToken && await stillValid(stored)) {
+        console.warn(`[Gmail] ${uid.slice(0, 6)}…: an error looked like lost access, but the connection still works. Keeping it.`);
+        return false;
+    }
     if (revoke && stored?.refreshToken) {
         await oauthClient().revokeToken(decrypt(stored.refreshToken)).catch(() => {});
     }
     await store.setGmailRecord(uid, null);
+    return true;
 }
 
 module.exports = { saveConnection, getStatus, getGmail, forgetConnection, GmailNotConnectedError };

@@ -87,7 +87,9 @@ async function getUserRaw(uid) {
     const row = stmtGetUser.get(uid);
     if (row) return JSON.parse(row.data);
 
-    if (firestoreDb && Date.now() > firestorePausedUntil) {
+    // One-time import from the old Firestore store, only when asked (FIRESTORE_IMPORT=1).
+    // Off by default: otherwise a reset or "Delete my data" would quietly bring old data back.
+    if (process.env.FIRESTORE_IMPORT === '1' && firestoreDb && Date.now() > firestorePausedUntil) {
         try {
             const snap = await firestoreDb.collection('users').doc(uid).get();
             if (snap.exists) {
@@ -148,11 +150,28 @@ async function getProfile(uid) {
         sectionsVersion: data.sectionsVersion || 0,
         persona: data.persona || null,
         senderRules: data.senderRules || {},
+        importanceRules: data.importanceRules || {}, // sender email -> 'high' | 'low' (the user's own call)
         setup: data.setup || { state: 'none' },
         subsections: data.subsections || {}, // { sectionId: [{ id, name, description, centroid }] }
         sentTo: data.sentTo || [], // addresses + company domains the user has written to (marketing filter)
         sentToAt: data.sentToAt || 0,
         backfillAt: data.backfillAt || 0,
+        lastSyncAt: data.lastSyncAt || 0,
+        resolvedAt: data.resolvedAt || 0, // last daily auto-finish check
+        scamCheck: data.scamCheck || 0,
+        historyId: data.historyId || null, // where the last Gmail change check stopped (survives restarts)
+        alertPrefs: { important: true, due: true, scam: true, ...(data.alertPrefs || {}) }, // what to alert about
+        displayName: data.displayName || '', // for "Good morning, <name>" when the app isn't open
+        briefPrefs: { on: true, time: '08:00', ...(data.briefPrefs || {}) }, // morning brief
+        briefSentOn: data.briefSentOn || null, // 'YYYY-MM-DD' of the last brief sent
+        push: data.push || [], // browser push subscriptions [{ endpoint, keys, addedAt, label }]
+        telegram: data.telegram || null, // { chatId, name, linkedAt }
+        telegramLink: data.telegramLink || null, // { code, expires } while linking // version of the one-time scam re-check already run
+        dueCheck: data.dueCheck || 0,
+        noiseCheck: data.noiseCheck || 0, // version of the one-time Noise importance re-check // version of the one-time due-date repair already run
+        reminders: data.reminders || [], // [{ id, text, at, threadId, subject, email, firedAt, doneAt }]
+        scheduled: data.scheduled || [], // [{ draftId, sendAt, to, subject }]
+        waiting: data.waiting || [], waitingAt: data.waitingAt || 0, waitingDismissed: data.waitingDismissed || [],
     };
 }
 
@@ -169,6 +188,18 @@ async function setSenderRule(uid, email, sectionId) {
         ...cur,
         senderRules: { ...(cur.senderRules || {}), [email]: sectionId },
     }));
+}
+
+async function removeSenderRule(uid, email) {
+    await saveUserPatch(uid, (cur) => {
+        const senderRules = { ...(cur.senderRules || {}) };
+        delete senderRules[email];
+        return { ...cur, senderRules };
+    });
+}
+
+function allUserIds() {
+    return stmtAllUsers.all().map((r) => r.uid);
 }
 
 async function usersInState(state) {
@@ -305,7 +336,7 @@ async function deleteUserData(uid) {
 }
 
 module.exports = {
-    getGmailRecord, setGmailRecord, usersInState, sectionsBySender,
+    getGmailRecord, setGmailRecord, usersInState, sectionsBySender, removeSenderRule, allUserIds,
     getProfile, updateProfile, setSenderRule, getThreadDocs, writeThreadDocs, patchThreads, listMirror,
     addCorrection, getCorrections, getVectors, deleteUserData,
 };

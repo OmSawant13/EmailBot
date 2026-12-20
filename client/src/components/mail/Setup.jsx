@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
 import {
   Sparkles, Mail, Plus, Trash2, ShieldCheck, Check, Loader2, AlertTriangle, Inbox, Layers, Wand2, VolumeX,
   ArrowRight, RotateCw, CalendarClock,
@@ -6,26 +7,67 @@ import {
 import { connectGmail, startSetup, getProfile, saveSections, suggestSections, GmailNotConnectedError } from '../../api';
 import { SECTION_ICONS } from '../../lib/sections';
 import { Logo } from './TopBar';
-import Background from '../Background';
 
 // ------------------------------------------------------------------ layout pieces
 const STEPS = ['Connect Gmail', 'Read your mail', 'Pick sections'];
 
 
+const serif = { fontFamily: '"Instrument Serif", Georgia, serif', fontWeight: 400, fontStyle: 'italic' };
+
+// What the left panel says at each step.
+const STORY = [
+  { big: 'Let’s meet', em: 'your inbox.', text: 'Connect Gmail and EmailBot gets to work. It takes about 30 seconds.' },
+  { big: 'Reading', em: 'your mail.', text: 'EmailBot reads your recent mail to learn what your world looks like: who writes, about what, and what needs you.' },
+  { big: 'Your inbox,', em: 'your sections.', text: 'Made from your own mail. Rename, remove or add any. You can change them later too.' },
+];
+
+// A tiny inbox that keeps sorting itself: the important mail rises to the top in saffron.
+const DEMO = [
+  { id: 'a', t: 'Invoice #482 due Friday', hot: true },
+  { id: 'b', t: '70% OFF, ends tonight!!!', junk: true },
+  { id: 'c', t: 'Interview moved to 4 PM', hot: true },
+  { id: 'd', t: 'Your weekly digest', junk: true },
+  { id: 'e', t: 'Team offsite photos' },
+];
+function SortingInbox() {
+  const [sorted, setSorted] = useState(false);
+  useEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+    const t = setInterval(() => setSorted((v) => !v), 2600);
+    return () => clearInterval(t);
+  }, []);
+  const rows = sorted ? [...DEMO].sort((a, b) => (b.hot ? 2 : b.junk ? 0 : 1) - (a.hot ? 2 : a.junk ? 0 : 1)) : DEMO;
+  return (
+    <div className="rounded-3xl border border-[#141210]/10 bg-[#141210]/[0.04] p-3 space-y-1.5">
+      {rows.map((m) => (
+        <motion.div key={m.id} layout transition={{ type: 'spring', stiffness: 260, damping: 28 }}
+          className={`flex items-center gap-2.5 rounded-xl px-3 py-2 [@media(max-height:820px)]:py-1.5 text-[13px] transition-[opacity,background-color] duration-500
+            ${sorted && m.hot ? 'bg-brand text-on-brand font-semibold' : 'bg-[#141210]/[0.06]'} ${sorted && m.junk ? 'opacity-30' : ''}`}>
+          <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${sorted && m.hot ? 'bg-on-brand' : 'bg-[#141210]/40'}`} />
+          <span className="truncate">{m.t}</span>
+        </motion.div>
+      ))}
+    </div>
+  );
+}
+
 function Stepper({ step }) {
   return (
-    <ol className="flex items-center gap-2 text-xs">
+    <ol className="relative space-y-5 [@media(max-height:820px)]:space-y-3">
+      <span className="absolute left-[15px] top-2 bottom-2 w-px bg-[#141210]/15" aria-hidden />
+      <motion.span className="absolute left-[15px] top-2 w-px bg-brand origin-top" aria-hidden
+        initial={false} animate={{ height: `${(step / (STEPS.length - 1)) * 100}%` }} transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1] }}
+        style={{ maxHeight: 'calc(100% - 16px)' }} />
       {STEPS.map((label, i) => {
         const done = i < step;
         const active = i === step;
         return (
-          <li key={label} className="flex items-center gap-2">
-            <span className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 transition-colors ${
-              active ? 'bg-brand text-on-brand' : done ? 'bg-brand-soft text-brand-ink' : 'bg-surface/70 text-ink-3'}`}>
-              {done ? <Check size={12} strokeWidth={3} /> : <span className="font-semibold">{i + 1}</span>}
-              <span className="hidden sm:inline font-medium">{label}</span>
+          <li key={label} className="relative flex items-center gap-4">
+            <span className={`w-[31px] h-[31px] rounded-full flex items-center justify-center text-[13px] font-bold transition-colors duration-500
+              ${active ? 'bg-brand text-on-brand ring-4 ring-brand/25' : done ? 'bg-brand text-on-brand' : 'bg-white border border-[#141210]/20 text-[#141210]/50'}`}>
+              {done ? <Check size={15} strokeWidth={3} /> : i + 1}
             </span>
-            {i < STEPS.length - 1 && <span className={`w-4 sm:w-6 h-px ${done ? 'bg-brand/40' : 'bg-line-strong'}`} />}
+            <span className={`text-[15px] ${active ? 'text-[#141210] font-semibold' : done ? 'text-[#141210]/70' : 'text-[#141210]/40'}`}>{label}</span>
           </li>
         );
       })}
@@ -33,21 +75,39 @@ function Stepper({ step }) {
   );
 }
 
+// Onboarding layout: an inverted story panel on the left, the step itself on the right.
 function Shell({ step, wide, children }) {
+  const story = STORY[step];
   return (
-    <div className="relative min-h-screen overflow-hidden bg-canvas">
-      <Background />
-      <div className="relative z-10 min-h-screen flex flex-col">
-        <header className="flex items-center justify-between gap-4 px-5 sm:px-8 py-5">
-          <Logo />
-          <Stepper step={step} />
-        </header>
-        <main className="flex-1 flex items-center justify-center px-4 pb-10">
-          <div className={`w-full ${wide ? 'max-w-2xl' : 'max-w-lg'} glass glass-edge rounded-[32px] shadow-pop p-6 sm:p-10 animate-[rise_.35s_ease-out]`}>
-            {children}
-          </div>
-        </main>
-      </div>
+    <div className="onboarding-theme min-h-screen lg:h-screen lg:overflow-hidden bg-canvas lg:grid lg:grid-cols-[minmax(380px,0.85fr)_1.15fr]">
+      <aside className="relative bg-[#f3efe6] text-[#141210] px-6 sm:px-10 py-7 lg:py-9 lg:h-screen flex flex-col overflow-hidden">
+        <div aria-hidden className="pointer-events-none absolute -bottom-40 -left-24 w-[520px] h-[520px] rounded-full blur-3xl opacity-30 bg-brand" />
+        <div className="relative flex items-center gap-2.5">
+          <img src="/brand/logo-app.svg" alt="" className="w-9 h-9 rounded-[10px] ring-1 ring-[#141210]/15" />
+          <span className="text-[19px] font-bold tracking-tight">EmailBot</span>
+        </div>
+        <div className="relative mt-10 lg:mt-12 [@media(max-height:820px)]:lg:mt-7">
+          <AnimatePresence mode="wait">
+            <motion.div key={step} initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -16 }}
+              transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}>
+              <p className="font-display text-[80px] lg:text-[104px] [@media(max-height:820px)]:lg:text-[72px] leading-none font-bold tracking-[-0.06em] text-[#141210]/10 select-none">0{step + 1}</p>
+              <h2 className="-mt-6 lg:-mt-9 [@media(max-height:820px)]:lg:-mt-6 font-display text-[40px] lg:text-[56px] [@media(max-height:820px)]:lg:text-[44px] leading-[0.95] font-bold tracking-[-0.04em]">
+                {story.big}<br /><span style={{ ...serif, color: 'var(--brand)' }}>{story.em}</span>
+              </h2>
+              <p className="mt-5 [@media(max-height:820px)]:mt-3 max-w-sm text-[15px] [@media(max-height:820px)]:text-[14px] leading-relaxed text-[#141210]/65">{story.text}</p>
+            </motion.div>
+          </AnimatePresence>
+        </div>
+        <div className="relative hidden lg:flex flex-1 items-center py-6 max-w-sm"><div className="w-full"><SortingInbox /></div></div>
+        <div className="relative mt-8 lg:mt-0 lg:mb-1"><Stepper step={step} /></div>
+      </aside>
+
+      <main className="flex items-center justify-center px-5 sm:px-10 py-12 lg:py-8 lg:h-screen lg:overflow-y-auto custom-scrollbar">
+        <motion.div key={step} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+          className={`w-full ${wide ? 'max-w-2xl' : 'max-w-lg'}`}>
+          {children}
+        </motion.div>
+      </main>
     </div>
   );
 }
@@ -61,24 +121,28 @@ function ErrorNote({ children }) {
   );
 }
 
-const primaryBtn = 'w-full h-12 rounded-2xl bg-brand text-on-brand font-semibold flex items-center justify-center gap-2 shadow-sm hover:bg-brand-hover hover:shadow-md active:scale-[.99] transition disabled:opacity-60 disabled:cursor-not-allowed';
+const primaryBtn = 'w-full h-14 rounded-full text-[16px] bg-brand text-on-brand font-semibold flex items-center justify-center gap-2 shadow-sm hover:bg-brand-hover hover:shadow-md active:scale-[.99] transition disabled:opacity-60 disabled:cursor-not-allowed';
 
 // ------------------------------------------------------------------ step 1: connect
 const CONNECT_ERRORS = {
   denied: 'You cancelled the Google permission screen.',
   missing_scopes: 'Please tick all the Gmail permissions on the Google screen. EmailBot needs them to read and sort your mail.',
+  expired: 'The Google sign-in took too long or was opened twice. Please click Connect again.',
   error: 'Connecting Gmail failed. Please try again.',
 };
+// Google's reason (e.g. "invalid_client"), passed back by the server so it can be fixed, not guessed.
+const returnWhy = new URLSearchParams(window.location.search).get('why');
 
 const PERKS = [
-  { Icon: Layers, title: 'Sections made from your mail', text: 'College, jobs, events: whatever you actually get.' },
-  { Icon: CalendarClock, title: 'Today view', text: 'Exams, deadlines and interviews with their dates.' },
+  { Icon: Layers, title: 'Sections made from your mail', text: 'Clients, college, orders, travel: whatever you actually get.' },
+  { Icon: CalendarClock, title: 'Today view', text: 'Meetings, deadlines, bills and interviews, with their dates.' },
   { Icon: VolumeX, title: 'Noise out of the way', text: 'Promotions and OTPs tucked aside, not deleted.' },
 ];
 
 export function ConnectGmail({ user, returnStatus, onSignOut }) {
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(CONNECT_ERRORS[returnStatus] || null);
+  const [error, setError] = useState(returnStatus && CONNECT_ERRORS[returnStatus]
+    ? `${CONNECT_ERRORS[returnStatus]}${returnWhy && returnStatus !== 'denied' ? ` (Google said: ${returnWhy})` : ''}` : null);
 
   const connect = async () => {
     setBusy(true);
@@ -94,25 +158,24 @@ export function ConnectGmail({ user, returnStatus, onSignOut }) {
   const first = (user.displayName || '').split(' ')[0];
   return (
     <Shell step={0}>
-      <div className="w-14 h-14 rounded-2xl bg-brand-soft border border-line flex items-center justify-center mb-6">
-        <Mail className="text-brand" size={26} />
-      </div>
-      <h1 className="font-display text-[34px] leading-[1.05] font-bold tracking-[-0.02em] text-ink">
-        {first ? `Hi ${first}, let's connect Gmail` : "Let's connect Gmail"}
+      <p className="text-[12px] font-semibold uppercase tracking-[0.18em] text-ink-3">Step 1 of 3</p>
+      <h1 className="mt-3 font-display text-[44px] sm:text-[56px] leading-[0.95] font-bold tracking-[-0.04em] text-ink">
+        {first ? `Hi ${first},` : 'Hi there,'}<br /><span style={serif}>let’s connect Gmail.</span>
       </h1>
-      <p className="mt-3 text-[15px] text-ink-2 leading-relaxed">
+      <p className="mt-5 text-[16px] text-ink-2 leading-relaxed">
         EmailBot shows your Gmail with the clutter sorted out. Google will ask for permission on the next screen.
       </p>
 
-      <ul className="mt-6 space-y-3">
-        {PERKS.map(({ Icon, title, text }) => (
-          <li key={title} className="flex gap-3">
-            <span className="w-9 h-9 shrink-0 rounded-xl bg-brand-soft flex items-center justify-center"><Icon size={17} className="text-brand" /></span>
+      <ul className="mt-8 divide-y divide-line border-y border-line">
+        {PERKS.map(({ Icon, title, text }, i) => (
+          <motion.li key={title} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.25 + i * 0.08 }}
+            className="flex gap-4 py-4">
+            <span className="w-10 h-10 shrink-0 rounded-2xl bg-brand-soft flex items-center justify-center"><Icon size={18} className="text-brand" /></span>
             <span>
-              <span className="block text-sm font-medium text-ink">{title}</span>
+              <span className="block text-[15px] font-semibold text-ink">{title}</span>
               <span className="block text-sm text-ink-3">{text}</span>
             </span>
-          </li>
+          </motion.li>
         ))}
       </ul>
 
@@ -124,7 +187,10 @@ export function ConnectGmail({ user, returnStatus, onSignOut }) {
         <ShieldCheck size={15} className="text-brand shrink-0 mt-px" />
         EmailBot keeps a copy of recent mail text in your account so it can sort and search it. Disconnect any time.
       </p>
-      <button onClick={onSignOut} className="mt-5 text-xs text-ink-3 hover:text-ink hover:underline">Use a different account</button>
+      <p className="mt-6 text-sm text-ink-3">
+        {user.email && <>Signed in as <span className="font-medium text-ink-2">{user.email}</span>.{' '}</>}
+        <button onClick={onSignOut} className="font-semibold text-ink underline decoration-line-strong underline-offset-4 hover:decoration-ink">Use a different account</button>
+      </p>
     </Shell>
   );
 }
@@ -209,11 +275,11 @@ export function SetupWizard({ profile, onDone, onNotConnected }) {
 
   return (
     <Shell step={1}>
-      <div className="w-14 h-14 rounded-2xl bg-brand-soft border border-line flex items-center justify-center mb-6">
-        <Wand2 className="text-brand" size={26} />
-      </div>
-      <h1 className="font-display text-[34px] leading-[1.05] font-bold tracking-[-0.02em] text-ink">Let's organize your inbox</h1>
-      <p className="mt-3 text-[15px] text-ink-2 leading-relaxed">
+      <p className="text-[12px] font-semibold uppercase tracking-[0.18em] text-ink-3">Step 2 of 3</p>
+      <h1 className="mt-3 font-display text-[44px] sm:text-[56px] leading-[0.95] font-bold tracking-[-0.04em] text-ink">
+        Let’s organize<br /><span style={serif}>your inbox.</span>
+      </h1>
+      <p className="mt-5 text-[16px] text-ink-2 leading-relaxed">
         EmailBot reads your recent mail, spots the kinds of mail you get, and suggests sections that fit you.
       </p>
 
@@ -249,7 +315,7 @@ export function SetupWizard({ profile, onDone, onNotConnected }) {
           {setup.state !== 'error' && (
             <div className="mt-6 grid grid-cols-3 gap-3 text-center">
               {[{ Icon: Inbox, t: 'Reads ~300 mails' }, { Icon: Layers, t: '4–7 sections' }, { Icon: ShieldCheck, t: 'Nothing deleted' }].map(({ Icon, t }) => (
-                <div key={t} className="rounded-2xl bg-canvas px-2 py-4">
+                <div key={t} className="rounded-2xl bg-sunken px-2 py-5">
                   <Icon size={18} className="mx-auto text-brand" />
                   <p className="mt-2 text-xs font-medium text-ink-2">{t}</p>
                 </div>

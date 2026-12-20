@@ -8,9 +8,15 @@ const { verdict, senderStats } = require('./marketing');
 const { listSentRecipients, isAuthError } = require('./gmail');
 const { forgetConnection } = require('./gmailAccount');
 const { readAttachments } = require('./extract');
+const { setTask, endTask } = require('./activity');
 const { discoverSubsections, assignSubsection, fileIntoSubsections } = require('./sections');
-const { embed, SORT_MODELS } = require('../config/ai');
+const { embed, SORT_MODELS, aiAvailable } = require('../config/ai');
+const { parseDue, checkDue } = require('./dates');
+const { rateImportance, applyRules } = require('./importance');
+const { extractOtp, serviceOf, isOtpMail } = require('./otp');
 const store = require('./store');
+const { rawSignals, trustContext, assess } = require('./scam');
+const { resolveTasks, resolveRecent, myReplyOf } = require('./resolver');
 
 const TEXT_LIMIT = 3000;
 // Consumer mail providers say nothing about where someone studies or works.
@@ -27,6 +33,8 @@ function fileRefs(messages) {
     }
     return out.length ? out.slice(0, 10) : null;
 }
+
+const countRecipients = (m) => (`${m?.to || ''},${m?.cc || ''}`.match(/@/g) || []).length;
 
 function mirrorDoc(summary) {
     const inbound = (summary.messages || []).filter((m) => !m.labelIds.includes('SENT'));
@@ -50,6 +58,14 @@ function mirrorDoc(summary) {
         links: extractLinks(inbound.length ? inbound : summary.messages || []),
         // Attachments + inline images whose text can be read later (posters, PDFs, timetables).
         files: fileRefs(inbound.length ? inbound : summary.messages || []),
+        // Scam-shield evidence (sender check, lookalike names, hidden link targets).
+        sec: rawSignals(summary.messages || []),
+        // You wrote the last message: a "reply" task here is already handled.
+        lastFromMe: Boolean(summary.messages?.length && summary.messages[summary.messages.length - 1].labelIds.includes('SENT')),
+        // ...and what that reply said, so EmailBot can tell if it finished the task (e.g. sent the signed form).
+        myReply: myReplyOf(summary.messages || []),
+        // How many people the latest mail went to (a mail to a whole list isn't waiting on you personally).
+        recipients: countRecipients(last),
     };
     doc.isPerson = isPerson(doc);
     return doc;
@@ -88,6 +104,31 @@ const asMarketing = (d, version) => Object.assign(d, {
     sub: null, classifiedVersion: version,
 });
 
+// Scam shield: technical evidence + the AI's opinion -> doc.risk. A likely scam never becomes a task.
+async function applyRisk(uid, docs, profile) {
+    if (!docs.length) return docs;
+    const [mirror, rec] = await Promise.all([
+        store.listMirror(uid, { inboxOnly: false, fields: ['from', 'sec', 'riskDismissed'] }),
+        store.getGmailRecord(uid).catch(() => null),
+    ]);
+    const ctx = trustContext(mirror, { sentTo: profile.sentTo || [], ownEmail: rec?.email || '' });
+    const dismissed = new Set(mirror.filter((m) => m.riskDismissed).map((m) => m.id));
+    for (const d of docs) {
+        if (!d) continue;
+        d.risk = dismissed.has(d.id) ? null : assess(d, ctx); // dismissed = the user said it's safe
+        // A likely scam is never a to-do ("pay ₹399 to start your internship"). The task is kept aside
+        // so "It's safe" can bring it back.
+        const hold = d.risk?.level === 'danger' || (d.risk && d.scamAi);
+        if (d.action && hold) {
+            d.heldAction = { action: d.action, actionTitle: d.actionTitle, due: d.due };
+            Object.assign(d, { action: false, actionTitle: null, due: null });
+        } else if (!hold && d.heldAction) { // no longer looks like a scam: its task comes back
+            Object.assign(d, d.heldAction, { heldAction: null });
+        }
+    }
+    return docs;
+}
+
 async function classifyDocs(uid, docs, profile) {
     if (!profile.sections || !docs.length) return docs;
     // Re-check marketing first (the user may have started reading a sender, or set a rule).
@@ -102,7 +143,74 @@ async function classifyDocs(uid, docs, profile) {
     }
     const sortedAi = await classifyNonMarketing(uid, forAi, profile);
     const byId = new Map(sortedAi.map((d) => [d.id, d]));
-    return docs.map((d) => (marketing.has(d.id) ? asMarketing({ ...d }, profile.sectionsVersion) : byId.get(d.id)));
+    const out = docs.map((d) => (marketing.has(d.id) ? asMarketing({ ...d }, profile.sectionsVersion) : byId.get(d.id)));
+    await rateInto(out, profile);
+    // One-time codes: filed in Noise, but the code is kept so the app can show it while fresh.
+    for (const d of out) {
+        if (!d) continue;
+        const otp = isOtpMail(d) && !isPerson(d) ? extractOtp(d) : null;
+        d.otp = otp ? { code: otp.code, service: serviceOf(d.from, d.subject) } : null;
+    }
+    return applyRisk(uid, out, profile);
+}
+
+// ---------------------------------------------------------------- importance ("does this matter to you?")
+const IMPORTANCE_WINDOW = 14 * 24 * 60 * 60 * 1000; // older mail is history; no need to judge it
+async function rateInto(docs, profile) {
+    const now = Date.now();
+    // Noise gets the check too: a real result or bank mail that only LOOKED like marketing must not be
+    // lost. One-time codes are the exception (they have their own card and never count as "important").
+    for (const d of docs) if (d && d.category === 'noise' && isOtpMail(d) && !d.importance) Object.assign(d, { importance: 'low', gist: null });
+    const unrated = docs.filter((d) => d && !d.importance && now - d.date < IMPORTANCE_WINDOW);
+    const todo = applyRules(unrated, profile.importanceRules); // your own "important / not important" first
+    if (!todo.length) return docs;
+    const rated = await rateImportance(todo, { persona: profile.persona }).catch(() => new Map());
+    for (const d of todo) if (rated.has(d.id)) Object.assign(d, rated.get(d.id));
+    return docs;
+}
+
+// Mail whose sub-section belongs to another section (moved, or sections changed): give it one from
+// its own section, so every mail is counted under exactly one chip. Local only, no AI.
+async function repairSubs(uid, profile) {
+    const docs = await store.listMirror(uid, { inboxOnly: false, fields: ['category', 'sub', 'embedding'] });
+    let fixed = 0;
+    for (const d of docs) {
+        const subs = profile.subsections?.[d.category];
+        if (!d.sub || subs?.some((x) => x.id === d.sub)) continue;
+        await store.patchThreads(uid, [d.id], { sub: assignSubsection(d.embedding, subs) || null });
+        fixed++;
+    }
+    if (fixed) console.log(`[Subsections] ${uid.slice(0, 6)}…: fixed ${fixed} mail(s) with a sub-section from another section`);
+    return fixed;
+}
+
+// One-time: Noise used to be marked "low" without a look. Clear that (recent mail only, not codes,
+// not the user's own rules) so the importance check reads it like everything else.
+const NOISE_CHECK_VERSION = 1;
+async function recheckNoise(uid) {
+    const now = Date.now();
+    const ids = (await store.listMirror(uid, { inboxOnly: false, fields: ['date', 'category', 'importance', 'importanceBy', 'subject'] }))
+        .filter((d) => d.category === 'noise' && d.importance === 'low' && d.importanceBy !== 'you' && !isOtpMail(d) && now - d.date < IMPORTANCE_WINDOW)
+        .map((d) => d.id);
+    for (const id of ids) await store.patchThreads(uid, [id], { importance: null });
+    await store.updateProfile(uid, { noiseCheck: NOISE_CHECK_VERSION });
+    return ids.length;
+}
+
+// Background: recent mail that has no importance yet (filed by sender, AI was busy, or older data).
+const RATE_PER_RUN = 100;
+async function rateRecent(uid, profile) {
+    const now = Date.now();
+    const ids = (await store.listMirror(uid, { inboxOnly: false, fields: ['date', 'category', 'importance'] }))
+        .filter((d) => !d.importance && d.category && now - d.date < IMPORTANCE_WINDOW)
+        .sort((a, b) => b.date - a.date).slice(0, RATE_PER_RUN).map((d) => d.id);
+    if (!ids.length || !aiAvailable()) return 0;
+    const docs = [...(await store.getThreadDocs(uid, ids)).entries()].map(([id, d]) => ({ id, ...d }));
+    await rateInto(docs, profile);
+    const done = docs.filter((d) => d.importance);
+    for (const d of done) await store.patchThreads(uid, [d.id], { importance: d.importance, gist: d.gist || null, importanceBy: d.importanceBy || null });
+    if (done.length) console.log(`[Importance] ${uid.slice(0, 6)}…: rated ${done.length} recent mail(s), ${done.filter((d) => d.importance === 'high').length} important`);
+    return done.length;
 }
 
 async function classifyNonMarketing(uid, docs, profile) {
@@ -152,7 +260,7 @@ async function syncThreads(uid, gmail, refs, { profile } = {}) {
     for (const doc of fetched) {
         const prev = existing.get(doc.id);
         const contentChanged = !prev || prev.lastMessageId !== doc.lastMessageId || !Array.isArray(prev.embedding);
-        if (contentChanged) { toEmbed.push(doc); doc.actionDone = false; }
+        if (contentChanged) { toEmbed.push(doc); Object.assign(doc, { actionDone: false, autoDone: null, importance: null, gist: null, importantAck: null }); }
         else Object.assign(doc, { embedding: prev.embedding, category: prev.category, action: prev.action, actionTitle: prev.actionTitle, due: prev.due, kind: prev.kind, facts: prev.facts, sub: prev.sub, classifiedVersion: prev.classifiedVersion });
         docs.push(doc);
     }
@@ -185,8 +293,91 @@ async function syncThreads(uid, gmail, refs, { profile } = {}) {
     const sortedById = new Map(sorted.map((d) => [d.id, d]));
     const finalDocs = docs.map((d) => sortedById.get(d.id) || d);
 
+    // You already replied in this conversation: its "reply" task is done.
+    for (const d of finalDocs) {
+        if (d.lastFromMe && d.action && d.kind === 'reply' && !d.actionDone && !existing.get(d.id)?.autoUndone) {
+            Object.assign(d, { actionDone: true, actionDoneAt: Date.now(), autoDone: { how: 'done', why: 'You replied', at: Date.now() } });
+        }
+    }
+
     await store.writeThreadDocs(uid, finalDocs);
+
+    // New mail may finish or replace older tasks ("payment received", "rescheduled"). In the background.
+    const recentNew = toEmbed.filter((d) => Date.now() - d.date < 45 * 24 * 60 * 60 * 1000);
+    if (profile.sections && recentNew.length) {
+        resolveTasks(uid, recentNew.map((d) => sortedById.get(d.id) || d)).catch((err) => console.warn('[Resolver]', err.message));
+    }
     return finalDocs.length;
+}
+
+// ---------------------------------------------------------------- mails sorted while the AI was busy
+// They were filed by keywords / similar mail, without dates or the right kind. Once the AI has room,
+// read them properly (newest first, a batch per run). Until then, at least read their dates.
+const REREAD_PER_RUN = 24;
+async function reReadGuessed(uid, profile) {
+    if (!profile.sections) return 0;
+    const guessed = (await store.listMirror(uid, { inboxOnly: false, fields: ['sortedBy', 'date', 'subject', 'text', 'snippet', 'action', 'due', 'facts'] }))
+        .filter((d) => d.sortedBy === 'keywords' || d.sortedBy === 'neighbours')
+        .sort((a, b) => b.date - a.date);
+    if (!guessed.length) return 0;
+    if (!aiAvailable()) {
+        const patches = guessed.filter((d) => d.action && !d.due).map((d) => ({ d, when: parseDue(`${d.subject} ${d.text || d.snippet || ''}`, d.date) })).filter((x) => x.when);
+        for (const { d, when } of patches) await store.patchThreads(uid, [d.id], { due: when.due, ...(when.time ? { facts: { ...(d.facts || {}), time: when.time } } : {}) });
+        return 0;
+    }
+    setTask(uid, 'reread', 'Reading mails the AI skipped');
+    try {
+        const docs = [...(await store.getThreadDocs(uid, guessed.slice(0, REREAD_PER_RUN).map((d) => d.id))).entries()].map(([id, d]) => ({ id, ...d }));
+        const sorted = await classifyDocs(uid, docs, profile);
+        await store.writeThreadDocs(uid, sorted);
+        const fixed = sorted.filter((d) => d.sortedBy === 'ai').length;
+        if (fixed) {
+            console.log(`[Re-read] ${uid.slice(0, 6)}…: ${fixed} mail(s) read by the AI`);
+            await resolveTasks(uid, sorted.filter((d) => d.sortedBy === 'ai')).catch(() => {});
+        }
+        return fixed;
+    } finally {
+        endTask(uid, 'reread');
+    }
+}
+
+// One-time repair for mail sorted before due dates were checked: an old mail saying "today" was given
+// the day it was sorted. Re-anchors relative dates to each mail's sent date (no AI needed).
+const DUE_CHECK_VERSION = 1;
+async function repairDueDates(uid) {
+    const docs = (await store.listMirror(uid, { inboxOnly: false, fields: ['due', 'date', 'subject', 'text', 'snippet', 'sortedBy'] }))
+        .filter((d) => d.due && d.sortedBy === 'ai');
+    let fixed = 0;
+    for (const d of docs) {
+        const due = checkDue(d.due, `${d.subject || ''} ${d.text || d.snippet || ''}`, d.date);
+        if (due === d.due) continue;
+        await store.patchThreads(uid, [d.id], { due });
+        fixed++;
+    }
+    await store.updateProfile(uid, { dueCheck: DUE_CHECK_VERSION });
+    if (fixed) console.log(`[Dates] ${uid.slice(0, 6)}…: re-anchored ${fixed} due date(s) to the day the mail was sent`);
+    return fixed;
+}
+
+// One-time: scam flags made before the AI named the kind of trick. Re-read those mails (few), then
+// re-check every flagged mail with the current rules. Waits until the AI is available.
+const SCAM_CHECK_VERSION = 1;
+async function recheckScams(uid, profile) {
+    if (!profile.sections || !aiAvailable()) return false;
+    const mirror = await store.listMirror(uid, { inboxOnly: false, fields: ['scamAi', 'scamType', 'risk', 'heldAction'] });
+    const reread = mirror.filter((d) => d.scamAi && !d.scamType).map((d) => d.id).slice(0, 40);
+    if (reread.length) {
+        const docs = [...(await store.getThreadDocs(uid, reread)).entries()].map(([id, d]) => ({ id, ...d }));
+        await store.writeThreadDocs(uid, await classifyDocs(uid, docs, profile));
+    }
+    const recheck = mirror.filter((d) => (d.risk || d.heldAction) && !reread.includes(d.id)).map((d) => d.id);
+    if (recheck.length) {
+        const docs = [...(await store.getThreadDocs(uid, recheck)).entries()].map(([id, d]) => ({ id, ...d }));
+        await store.writeThreadDocs(uid, await applyRisk(uid, docs, profile));
+    }
+    await store.updateProfile(uid, { scamCheck: SCAM_CHECK_VERSION });
+    console.log(`[Scam] ${uid.slice(0, 6)}…: re-read ${reread.length}, re-checked ${recheck.length}`);
+    return true;
 }
 
 // ---------------------------------------------------------------- attachment text (posters, PDFs)
@@ -199,6 +390,7 @@ const FILE_SCAN_PER_RUN = 30;
 function enrichInBackground(uid, gmail) {
     if (enrichJobs.has(uid)) return;
     enrichJobs.add(uid);
+    setTask(uid, 'extract', 'Reading attachments');
     (async () => {
         const unknown = (await store.listMirror(uid, { inboxOnly: false, fields: ['files', 'sortedBy'] }))
             .filter((d) => d.files === undefined && d.sortedBy !== 'marketing')
@@ -211,8 +403,20 @@ function enrichInBackground(uid, gmail) {
             }
         }
         const changed = await readAttachments(uid, gmail, { max: 15 });
-        if (!changed.length) return;
         const profile = await store.getProfile(uid);
+        if ((profile.dueCheck || 0) < DUE_CHECK_VERSION) await repairDueDates(uid).catch((err) => console.warn('[Dates]', err.message));
+        await repairSubs(uid, profile).catch((err) => console.warn('[Subsections]', err.message));
+        if ((profile.noiseCheck || 0) < NOISE_CHECK_VERSION) await recheckNoise(uid).catch((err) => console.warn('[Importance]', err.message));
+        await rateRecent(uid, profile).catch((err) => console.warn('[Importance]', err.message));
+        if ((profile.scamCheck || 0) < SCAM_CHECK_VERSION) await recheckScams(uid, profile).catch((err) => console.warn('[Scam]', err.message));
+        await reReadGuessed(uid, profile).catch((err) => console.warn('[Re-read]', err.message));
+        // Daily catch-up: close tasks that later mail already finished or replaced.
+        if (profile.sections && profile.setup?.state === 'done' && (!profile.resolvedAt || Date.now() - profile.resolvedAt > 24 * 60 * 60 * 1000)) {
+            await store.updateProfile(uid, { resolvedAt: Date.now() });
+            setTask(uid, 'resolve', 'Checking which tasks are already done');
+            await resolveRecent(uid, gmail).catch((err) => console.warn('[Resolver]', err.message)).finally(() => endTask(uid, 'resolve'));
+        }
+        if (!changed.length) return;
         const docs = [...(await store.getThreadDocs(uid, changed)).entries()].map(([id, d]) => ({ id, ...d }));
         const vectors = await embed(docs.map(embedText), 'passage').catch(() => []);
         docs.forEach((d, i) => { if (vectors[i]) d.embedding = vectors[i]; });
@@ -222,7 +426,7 @@ function enrichInBackground(uid, gmail) {
     })().catch(async (err) => {
         if (isAuthError(err)) await forgetConnection(uid).catch(() => {});
         console.warn('[Extract]', err.message);
-    }).finally(() => enrichJobs.delete(uid));
+    }).finally(() => { enrichJobs.delete(uid); endTask(uid, 'extract'); });
 }
 
 // Syncs the newest `max` inbox threads and marks mirror docs that left the inbox.
@@ -241,6 +445,7 @@ async function syncInbox(uid, gmail, { max = 50 } = {}) {
             const gone = mirror.filter((d) => !ids.has(d.id) && d.date >= oldest).map((d) => d.id);
             if (gone.length) await store.patchThreads(uid, gone, { inInbox: false });
         }
+        await store.updateProfile(uid, { lastSyncAt: Date.now() });
         enrichInBackground(uid, gmail);
         return processed;
     })().finally(() => running.delete(uid));
@@ -249,6 +454,16 @@ async function syncInbox(uid, gmail, { max = 50 } = {}) {
 }
 
 // Re-sorts every mirror doc after the user edits their sections (no Gmail calls).
+// Re-sorts specific mails now (e.g. a sender the user chose to always show).
+async function resortMails(uid, ids) {
+    const profile = await store.getProfile(uid);
+    if (!profile.sections || !ids.length) return 0;
+    const docs = [...(await store.getThreadDocs(uid, ids)).entries()].map(([id, d]) => ({ id, ...d }));
+    const sorted = await classifyDocs(uid, docs, profile);
+    await store.writeThreadDocs(uid, sorted);
+    return sorted.length;
+}
+
 // Re-discovers each section's sub-sections from its own mail (one AI call per section),
 // then files every mail into its nearest sub-section. Run after a full re-sort.
 async function refreshSubsections(uid) {
@@ -296,4 +511,4 @@ async function reclassifyAll(uid, onProgress = () => {}) {
     return docs.length;
 }
 
-module.exports = { syncThreads, syncInbox, reclassifyAll, mirrorDoc, refreshSubsections, refreshSentTo, enrichInBackground };
+module.exports = { repairSubs, recheckNoise, rateRecent, recheckScams, repairDueDates, reReadGuessed, applyRisk, syncThreads, syncInbox, reclassifyAll, mirrorDoc, refreshSubsections, refreshSentTo, enrichInBackground, resortMails };

@@ -1,118 +1,268 @@
-# 📧 EmailBot: a smart Gmail client
+# EmailBot
 
-EmailBot looks and works like Gmail (inbox, threads, compose, reply, archive, search), then adds what Gmail doesn't:
+**Never miss what matters in your inbox.**
 
-- **Sections made from your own mail.** On first run it reads your recent inbox, clusters similar mails with embeddings, and an LLM proposes 4-7 sections that fit *you* (a student might get *Academics, Placements, Events, Personal*). You can rename, edit or add sections any time.
-- **Sub-sections, discovered too.** Inside each section the app clusters that section's mail and the AI names 2-5 sub-sections by purpose (e.g. Academics → Schedules & Exams, Assignments & Projects, Specialization Sessions), then files each mail by sender + subject. New mail gets its sub-section in the normal sorting call.
-- **Knows what each mail is.** Every mail gets a type (class, exam, assignment, meeting, event, deadline, application, job…) plus time, place and topic, in the same AI call that sorts it. Meeting, form and registration links are pulled out of the mail itself (no AI), so cards get one-tap **Join**, **Open form**, **Register** and **Add to calendar** buttons.
-- **Today.** Mails that need action (exams, timetables, deadlines, interviews, payments) become cards with due dates, grouped into Today / Next 7 days / Later, whatever section they are in. Tick a card when it's handled; it comes back only if the conversation gets a new message. Unread mails from real people are listed next. Promotions, social pings and OTPs go to **Noise** and show up as a single summary line.
-- **Ask your inbox (RAG).** "mera DBMS exam kab hai?" gets an answer from your own mail, with numbered sources. Search also works by meaning, not just exact words.
-- **Learns from you.** Move a mail to another section and the sorter uses it as an example next time (retrieved by similarity), optionally for every future mail from that sender.
-- **Fast first sort.** AI sorting runs one worker per Groq model in parallel (each model has its own free-tier budget), about 3.5x faster than one model: ~65 s for 300 mails.
-- **Colors:** Notion-style by default: warm cream page (#F7F6F3), white cards, warm grey-brown text (#37352F), black buttons and Notion's tag colors for sections; dark mode uses Notion's #191919. Optional accents (Clay, Forest, Plum) in the account menu or ⌘K; compare them at `#preview/compare`.
-- **Light and dark themes**, a **⌘K command palette** (jump anywhere, run actions, or ask the AI) and a layout that works on phones.
-- **Keyboard first.** Gmail's shortcuts work: `j`/`k`, `o`, `e`, `#`, `s`, `r`, `a`, `f`, `c`, `/`, `g i`, `g h` (Today). Press `?` for the list.
-- **MCP server.** Claude Desktop, Claude Code or any MCP client can use your smart inbox as tools.
+EmailBot works on top of your Gmail. It reads your mail for you and tells you what actually matters: the result that came out, the deadline due today, the meeting that moved, the scam you shouldn't click. Everything else is quietly filed away.
+
+You keep using Gmail. Nothing moves out of it, nothing is deleted, and EmailBot never sends an email on its own.
+
+> **Status: pilot.** EmailBot works today and is being tested with a small group. See [What it can't do yet](#what-it-cant-do-yet) before relying on it.
 
 ---
 
-## How it works
+## Contents
 
-| Piece | What it does |
+1. [The problem it solves](#the-problem-it-solves)
+2. [What you see when you open it](#what-you-see-when-you-open-it)
+3. [Features, one by one](#features-one-by-one)
+4. [How long things stay on your screen](#how-long-things-stay-on-your-screen)
+5. [Getting started](#getting-started)
+6. [Your data and privacy](#your-data-and-privacy)
+7. [How we check that it works](#how-we-check-that-it-works)
+8. [What it can't do yet](#what-it-cant-do-yet)
+9. [Questions people ask](#questions-people-ask)
+10. [For the person setting it up](#for-the-person-setting-it-up)
+
+---
+
+## The problem it solves
+
+Most inboxes are a long list where everything looks equally important. A job alert, a newsletter and your exam result all arrive the same way, so the important one gets buried. People end up either reading everything (slow) or skimming (and missing things).
+
+EmailBot reads every mail and answers three questions for you:
+
+1. **Does this matter to you?** (a result, an offer, money, a change to your plans)
+2. **Do you have to do something?** (submit, pay, reply, attend, and by when)
+3. **Is it safe?** (or is it trying to trick you)
+
+It works the same way for a student, an office worker or a business owner. It learns the kinds of mail *you* get; nothing is set up for one type of person.
+
+---
+
+## What you see when you open it
+
+The first screen is **Today**. From top to bottom:
+
+| Part of the screen | What it shows |
 |---|---|
-| Gmail access | Server-side Google OAuth. The server stores an encrypted refresh token, so access doesn't expire after an hour and the browser never holds a Gmail token. |
-| Mirror | Recent inbox threads (summary, text, embedding, section, action flag) are mirrored to Firestore. Only threads whose Gmail `historyId` changed are re-fetched. |
-| Embeddings | `multilingual-e5-small`, run locally with transformers.js (handles Hindi/Hinglish). No API key, and mail text isn't sent anywhere for embedding. |
-| Sorting | Free rules first (OTPs, obvious promotions, your sender rules). Automated senders (Groww, Naukri…) get one AI look and their other mails follow, unless a mail mentions an exam, deadline or interview. The rest goes to a Groq LLM in batches of 20 with your corrections as few-shot examples. If AI is down or rate-limited, a vote of the most similar already-sorted mails decides (≈82% agreement with the AI on real mail, vs 53% for keywords). A mail written by a real person is never put in Noise. |
-| Parallel AI | Batches are shared by workers on `qwen3.8-27b`, `gpt-oss-120b` and `gpt-oss-20b` (`GROQ_SORT_MODELS`). Groq's free-tier token budget is per model, so this roughly triples throughput; each model keeps one request in flight. gpt-oss uses medium reasoning, which brought its agreement up to qwen's on real mail. "Ask" uses whichever model has budget left, so it never waits behind sorting. |
-| Rate limits | Gmail calls are paced per account to stay under Google's quota. Groq calls read Groq's remaining-token headers and wait for the window instead of failing (the free tier allows ~8k tokens/min). |
-| Dates | "Today" and due dates use your time zone (`APP_TIMEZONE`, default: the server's), not UTC. |
-| Section discovery | Deterministic (seeded) k-means over embeddings, then the LLM (temperature 0) names and merges the clusters into sections with one clear purpose each (coursework separate from events, no overlapping sections). The sorter is told the user's persona and own email domain, so mail from their own college or company is never noise. "Suggest again" in the section editor re-runs it. |
-| RAG | In-memory cosine search over the user's embeddings plus a keyword boost, then the LLM answers only from the retrieved mails and cites them. |
+| **Greeting and one-line summary** | "2 important updates, 5 things need you (1 overdue). Next up: Submit lab report, due today." |
+| **▶ Play your brief** | Your day as a 30-second story you tap through. |
+| **This week** | A strip of the next 7 days. Tap a day to see what's due or happening. |
+| **Important** | Things you should *know*, even if there's nothing to do: results, offers, rejections, money in or out, account alerts, meetings that moved. |
+| **Needs you** | Things you have to *do*, grouped as Overdue, Today, This week and Later. Tick ✓ when done. |
+| **Your reminders** | Reminders you set yourself. |
+| **Waiting on you** | People who wrote to *you* personally and are waiting for a reply. |
+| **Your sections** | A short summary of each section of your inbox. |
+
+On the left is the normal mail menu (Inbox, Sent, Drafts…), your **Calendar**, and your **sections**.
 
 ---
 
-## 🛠️ Tech Stack
+## Features, one by one
 
-- **Frontend:** React 19, Tailwind CSS 4, Vite
-- **Backend:** Node.js, Express 5
-- **Auth:** Firebase Auth (sign-in) + Google OAuth (Gmail)
-- **Data:** Firestore
-- **AI:** Groq (`qwen/qwen3.8-27b` for sorting, `openai/gpt-oss-120b` for answers), local `multilingual-e5-small` embeddings
-- **MCP:** `@modelcontextprotocol/sdk`
+### 1. Sections made from your own mail
+When you first connect Gmail, EmailBot reads your recent mail and suggests sections that fit you. A student might get *Exams & Results, Placements, Events*. A shop owner might get *Orders, Suppliers, Payments*. You can rename, change or add sections any time.
+
+Inside a section there are smaller groups too (for example *Hackathons*, *Workshops*, *Exams & Results*). The number next to each one is how many are **unread**.
+
+### 2. Important: things you should know
+Some mail asks nothing of you but matters a lot: "Your Semester 5 results are out", "Salary credited", "Your flight is cancelled", "Leave approved". These appear at the **top of Today** with a one-line summary, marked **New** until you open them.
+
+- Press **✓ Got it** to clear one.
+- Mail that only *looks* like a promotion is checked too. If it turns out to matter, it's shown with "found in Noise".
+
+### 3. Needs you: things you have to do
+Deadlines, payments, forms, interviews and replies become cards with their date. Each card says what to do ("Submit DBMS assignment"), when, and from whom, with buttons like **Join**, **Open form** and **Add to calendar** when the mail has them.
+
+- **Tick ✓** when it's done. Nothing new jumps in to fill the gap.
+- **Done automatically:** if you already replied, sent the file, or a later mail confirms it ("payment received"), the card closes by itself and tells you why. You can undo that.
+- Dates are read from the day the mail was **sent**. An old mail saying "meeting today" is about that day, not today.
+
+### 4. Morning brief
+Every morning (8:00 AM by default, you can change it) EmailBot sends your day: what's important, what's due, what's on your schedule, and what it blocked. You get it as a notification or a Telegram message, and in the app as a story you tap through. On a quiet day it simply says "Nothing needs you today."
+
+### 5. Alerts on your phone and computer
+When something important arrives, EmailBot tells you within a couple of minutes, **even when the app is closed**:
+
+- ⭐ Important news ("Your Sem 5 results are out")
+- 📌 Something due today or tomorrow
+- ⚠️ A likely scam
+
+Alerts can go to:
+- **Telegram** (on your phone)
+- **Browser notifications** (on a computer or an Android phone)
+
+Each mail alerts you only once. You choose what to be alerted about in **Settings → Alerts**.
+
+### 6. Scam shield
+EmailBot checks whether a mail really comes from who it claims, whether links lead somewhere other than they say, and whether the mail asks for money, a fee, an OTP or a password. A likely scam gets a warning banner, and any "task" in it (like "pay ₹399 to start your internship") is held back. If it's actually fine, press **It's safe**.
+
+It stays quiet on normal mail from your own college or company, newsletters and well-known services.
+
+### 7. One-time codes (OTP)
+When a login or verification code arrives, a small card shows the code in the corner of the screen with a **Copy** button, for **20 minutes**. After that it disappears and the mail stays in Noise. Codes are **never** sent to Telegram, notifications or the brief, so your logins can't leak through another app.
+
+### 8. Calendar and reminders
+The **Calendar** shows every date found in your mail (exams, interviews, deadlines, events), your own reminders and your scheduled emails. Tap any day to see its list.
+
+Set a reminder on any mail (the 🔔 button) or from Today (**+ Reminder**). At that time you get a pop-up with a sound (and an email to yourself if you choose). It stays until you press **Done** or **Remind me later**.
+
+### 9. Write with AI
+In Compose, press **✨ Write with AI** and describe the email in one line, for example *"ask my manager for leave on 24–26 Dec for a family function"*.
+
+- You get **3 drafts**: Formal, Short and Warm. Pick one and edit it freely.
+- Adjust it with one tap: **Shorter, More polite, More formal, Hinglish** (with Undo).
+- In a reply, it reads the mail you're answering.
+- It **never makes up facts**: missing details become blanks like **[reason]**, and EmailBot asks before sending if a blank is still unfilled.
+- It **never makes promises for you** (like "I'll be reachable") unless you asked for them.
+- It **never sends**. You always press Send yourself.
+
+Compose also has a **full-screen** mode (⤢) for long emails.
+
+### 10. Ask your inbox
+Type a question in the search bar and press **Ask**: *"When is my DBMS exam?"*, *"What did the bank say about my refund?"*. The answer comes from your own mail, with links to the mails it used. Hindi and Hinglish questions work too. Normal search also finds mail by meaning, not just exact words.
+
+### 11. Teach it
+EmailBot gets better as you correct it:
+
+- **Move a mail to another section**, and similar mail goes there next time (you can make it a rule for that sender).
+- On an Important card or inside a mail: **Not important** or **Always important** for that sender. Your choice always beats the AI. Telegram alerts have a 👎 *Not important* button too.
+- See and remove your rules in **Settings → Your rules**.
+
+### 12. Noise
+Promotions, social media notifications and other bulk mail go to **Noise**, so they don't crowd your inbox. They're still there if you want them. A one-click **Unsubscribe** is offered when the sender supports it.
+
+### 13. Everyday email tools
+Everything you'd expect from Gmail: reply, reply all, forward, attachments, archive, star, mark unread, search, plus:
+
+- **Snooze** a mail until later; it comes back to the top when it's time.
+- **Send later** at a chosen time.
+- **Undo send** for a few seconds after pressing Send.
+- **Keyboard shortcuts** like Gmail's (press `?` to see them), and **⌘K** to jump anywhere.
+- Light and dark themes. Works on phones.
 
 ---
 
-## 🚀 Getting Started
+## How long things stay on your screen
 
-### 1. Install
-```bash
-cd server && npm install
-cd ../client && npm install
-```
+Nothing is ever deleted. When something leaves Today, it's still in its section, in search, and (if it has a date) on the calendar. Older tasks are listed under **Older tasks** at the bottom of Today.
 
-### 2. Google Cloud setup (once)
-In the Google Cloud project behind your Firebase app:
-1. Enable the **Gmail API**.
-2. **OAuth consent screen:** add the scopes `gmail.modify`, `gmail.send` and `gmail.compose`. While the app is in *Testing*, add each Gmail account that will use it as a **test user**.
-3. **Credentials → Create OAuth client ID → Web application.** Add the authorized redirect URI `http://localhost:3001/api/google/callback`. Copy the client ID and secret.
-4. Put a Firebase Admin `service-account.json` in `server/` (git-ignored).
-
-### 3. Environment
-Copy `server/.env.example` to `server/.env` and fill in `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `APP_SECRET` and `GROQ_API_KEY`.
-The client reads the backend URL from `VITE_API_URL` (default `http://localhost:3001`).
-
-### 4. Run
-```bash
-cd server && npm run dev     # first start downloads the embedding model (~120 MB)
-cd client && npm run dev     # http://localhost:5173
-```
-Sign in, connect Gmail, and press **Start** to let EmailBot read your recent mail and propose sections.
-
-### 5. MCP (optional)
-Add this to your MCP client config (for example Claude Desktop's `claude_desktop_config.json`):
-```json
-{
-  "mcpServers": {
-    "emailbot": {
-      "command": "node",
-      "args": ["/absolute/path/to/Email/server/mcp.js"],
-      "env": { "EMAILBOT_USER_EMAIL": "the-google-account-you-signed-in-with@gmail.com" }
-    }
-  }
-}
-```
-Tools: `get_today`, `list_sections`, `list_section`, `search_mail`, `read_thread`, `ask_inbox`, `create_draft` (saves a draft, never sends), `sync_inbox`.
-
-### Design preview (dev only)
-
-With the client running, open `http://localhost:5173/#preview/today` to see screens with sample data, no sign-in needed: `today`, `list`, `select`, `palette`, `keys`, `setup`, `proposed`, `editor`, `connect`, `login`. Add `/light` or `/dark` to force a theme, and a palette after it (e.g. `#preview/list/dark/rose`). Not part of production builds.
-
-### Project Structure
-```
-server/
-  index.js              app wiring
-  mcp.js                MCP server (stdio)
-  config/               firebase, google oauth, ai (groq + embeddings)
-  middleware/           firebase auth, gmail client
-  routes/               google (connect), mail (gmail ops), smart (sections, today, ask), draft (paused AI writer)
-  services/             gmail, gmailAccount, store, sync, classifier, sections, rag, overview
-client/src/
-  App.jsx               auth → connect Gmail → setup → mailbox
-  api.js                API client
-  components/mail/      TopBar, Sidebar, ThreadList, ThreadView, Composer, TodayView, AskView, Setup, Toast
-```
-
-### Privacy note
-To sort and search, EmailBot stores recent mail text and embeddings in Firestore under your user. Publishing this for other people needs a privacy policy and, for the Gmail scopes, Google's app verification and security assessment.
+| What | Stays on Today… |
+|---|---|
+| **Important news** | Until you press **Got it**. If you don't: up to 7 days while unread, 3 days after you open it. |
+| **A task a person gave you** (manager, teacher, client) | Until you tick it. If it's past its deadline, it stays as **Overdue** for 14 days. |
+| **A deadline set by a website or system** (application form, portal) | Until you tick it. After the deadline it stays as **Overdue** for 3 days (these deadlines usually close). |
+| **A meeting, interview, exam or event** | Until it has happened. |
+| **Info with a date** (timetable released) | Shown from 2 days before the date. |
+| **A task with no date** | 7 days from when it arrived. |
+| **One-time code (OTP)** | 20 minutes. |
 
 ---
 
-## 👨‍💻 Author
-**Om Madan Sawant**  
-BTech CSE (2024-28) | ITM University  
-*Innovating the intersection of AI Agentic Workflow and Human Communications.* 
+## Getting started
+
+1. **Open EmailBot and sign in with Google.**
+2. **Connect Gmail.** Google will ask for permission to read and manage your mail. This is needed to sort it, send replies and archive.
+3. **Choose your sections.** EmailBot suggests them from your recent mail (about a minute). Keep, rename or change them, then press **Sort my email**.
+4. **Turn on alerts** in **Settings → Alerts**:
+   - **This browser → Turn on** for notifications on this computer or phone.
+   - **Telegram → Connect**, then tap **Start** in Telegram.
+   - Press **Send a test alert** to check.
+5. **Set your morning brief time** in the same place (default 8:00 AM).
+
+That's it. Open **Today** whenever you want to know what matters.
 
 ---
 
-*(Engineered with 💎 by Refine-Auditor & AntiGravity)*
+## Your data and privacy
+
+Plainly, here is what happens with your mail:
+
+- **A copy of your recent mail** (up to your newest 1,500 conversations) is kept on the EmailBot server so sorting, search and Ask are fast. Your mail stays in Gmail as it was.
+- **To understand a mail, its text is sent to an AI service (Groq).** That's how EmailBot knows what a mail says. Teams using this for work should check this with their IT department first.
+- **Your Gmail access key is stored encrypted.** Your Gmail password is never seen or stored.
+- **EmailBot never sends an email by itself.** Every email is sent only when you press Send (or at the time you scheduled).
+- **One-time codes never leave the app** (no Telegram, no notifications).
+- **Delete everything** in **Settings → Your data**. This removes all EmailBot data about you and disconnects Gmail. Your Gmail itself is not touched.
+
+---
+
+## How we check that it works
+
+EmailBot is checked automatically every time it changes:
+
+- **81 automatic checks of its rules.** For example: an old "meeting today" mail is not shown as due today; your manager's overdue task stays until you tick it; a scam's task is never shown; a code disappears after 20 minutes.
+- **30 real-style emails** (student, office, bank, travel, court, family, shopping, marketing) checked against the correct answer for importance, dates, tasks and scams. Current score: **30 of 30**.
+- **31 checks of Write with AI**: right dates, no made-up names or promises, blanks for missing details, ignores hidden instructions inside a mail. Current score: **31 of 31**.
+
+These checks are a good sign, but they're not a guarantee: AI can still make mistakes on mail it hasn't seen before. That's why every automatic decision shows its reason and can be undone, and why you can teach it with **Always important** / **Not important**.
+
+---
+
+## What it can't do yet
+
+Being honest about the current limits:
+
+- **It needs its server to be running.** In the current pilot it runs on one computer: if that computer is off or asleep, alerts and the morning brief pause and catch up when it's back.
+- **Gmail sign-in expires every 7 days** and only 100 people can use it, until Google approves the app (a review process that takes time).
+- **The AI service has daily limits.** On a busy day, some mails may be understood a little later than usual.
+- **Only your inbox's newest 1,500 conversations** are inside EmailBot. Older mail is still in Gmail but isn't searched by Ask.
+- **iPhone notifications** need extra setup that isn't done yet (Telegram works on iPhone).
+- **WhatsApp alerts** aren't available yet.
+- It has been tested mainly on one real inbox so far. The pilot is meant to test it on more.
+
+---
+
+## Questions people ask
+
+**Do I have to stop using Gmail?**
+No. EmailBot works on top of Gmail. Anything you do in one shows up in the other.
+
+**Will it ever send an email without me?**
+No. Even Write with AI only fills in a draft. You press Send.
+
+**What if it marks something important that isn't?**
+Press **Not important** on it. That sender won't be marked important again.
+
+**What if it misses something important?**
+Open the mail and press **Always important**. Everything from that sender will be shown from then on. Mail in Noise is checked too, so a misfiled result is still caught.
+
+**Why did a task disappear by itself?**
+Either it was done automatically (you'll find it under **Done recently** with the reason, and you can undo it), or its time on Today ended (see the table above). It's never deleted.
+
+**Is my OTP safe?**
+Codes are shown only inside the app, for 20 minutes, and never sent anywhere else.
+
+**Does it understand Hindi or Hinglish?**
+Yes, for reading mail and for Ask. Write with AI can also write in Hinglish.
+
+---
+
+## For the person setting it up
+
+This part is for whoever runs EmailBot. The technical design is described in [docs/TECHNICAL.md](docs/TECHNICAL.md) (parts of it describe an earlier version).
+
+**You need:** Node.js 22.5 or newer (the built-in database needs it), a Google Cloud project with the Gmail API turned on, a Firebase project (for sign-in), and a Groq API key. Telegram is optional.
+
+1. **Settings:** copy `server/.env.example` to `server/.env` and fill it in. Each line in that file explains what it's for. Never share or commit `.env`.
+2. **Start the server:**
+   ```
+   cd server
+   npm install
+   npm run dev
+   ```
+3. **Start the app** (in a second window):
+   ```
+   cd client
+   npm install
+   npm run dev
+   ```
+4. Open **http://localhost:5173**.
+
+**Checks before you change anything:**
+```
+cd server
+npm test              # the 81 rule checks (fast, free)
+npm run eval          # the 30 real-style emails (uses a little AI quota)
+npm run eval:writer   # Write with AI checks (uses a little AI quota)
+```

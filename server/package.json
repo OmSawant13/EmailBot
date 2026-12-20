@@ -6,7 +6,9 @@
   "scripts": {
     "start": "node index.js",
     "dev": "nodemon index.js",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "node --test test/",
+    "eval": "node eval/run.js",
+    "eval:writer": "node eval/writer.js"
   },
   "keywords": [],
   "author": "",
@@ -25,6 +27,7 @@
     "openai": "^6.27.0",
     "pdf-parse": "^1.1.1",
     "tesseract.js": "^5.1.1",
+    "web-push": "^3.6.7",
     "zod": "^4.6.7"
   },
   "devDependencies": {

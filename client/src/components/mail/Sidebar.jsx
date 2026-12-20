@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Logo } from './TopBar';
-import { PenLine, Sun, Inbox, Star, Send, File as FileIcon, ShieldAlert, Trash2, Mails, ChevronDown, Settings2 } from 'lucide-react';
+import { PenLine, Sun, Inbox, Star, Send, File as FileIcon, ShieldAlert, Trash2, Mails, ChevronDown, Settings2, Clock, CalendarClock, CalendarDays, Settings, Loader2, CheckCircle2 } from 'lucide-react';
+import { ago } from '../../lib/time';
 
 const PRIMARY = [
   { key: 'inbox', label: 'Inbox', icon: Inbox },
@@ -33,6 +34,28 @@ function Item({ icon: Icon, label, active, count, tone, iconClass = '', onClick 
   );
 }
 
+// What's happening in the background, in one quiet line (so half-filled sections don't look broken).
+function SyncStatus({ status }) {
+  if (!status) return null;
+  const task = status.tasks?.[0];
+  return (
+    <div className="px-3 pt-2 pb-1 text-[11px] leading-snug text-ink-3" aria-live="polite">
+      {task ? (
+        <span className="flex items-center gap-1.5">
+          <Loader2 size={12} className="animate-spin shrink-0" />
+          <span className="truncate">{task.label}{task.total ? ` ${task.done}/${task.total}` : '…'}</span>
+        </span>
+      ) : (
+        <span className="flex items-center gap-1.5">
+          <CheckCircle2 size={12} className="shrink-0" />
+          <span className="truncate">Up to date{status.lastSyncAt ? ` · checked ${ago(status.lastSyncAt)}` : ''}</span>
+        </span>
+      )}
+      {status.mails > 0 && <span className="block pl-[18px] tabular-nums">{status.mails.toLocaleString()} mails on this device</span>}
+    </div>
+  );
+}
+
 function Heading({ children, action }) {
   return (
     <div className="flex items-center justify-between pl-3 pr-1 mt-5 mb-1">
@@ -45,6 +68,7 @@ function Heading({ children, action }) {
 // view: { type: 'today' | 'folder' | 'section' | 'search' | 'ask', ... }
 export default function Sidebar({
   open, view, sections, sectionsById, counts, inboxUnread, todayCount, subsections = {}, sectionStats = {}, onNavigate, onCompose, onEditSections,
+  status, snoozedCount = 0, scheduledCount = 0,
 }) {
   const [showMore, setShowMore] = useState(false);
   const is = (type, key) => view.type === type && (view.folder === key || view.id === key || type === 'today');
@@ -52,9 +76,14 @@ export default function Sidebar({
   return (
     <nav className={`${open ? 'flex animate-[rise_.2s_ease-out]' : 'hidden'} lg:flex flex-col w-[260px] shrink-0 px-3 pb-4 overflow-y-auto custom-scrollbar
       fixed lg:relative inset-y-0 left-0 z-40 lg:z-20 h-full bg-sidebar border-r border-line shadow-pop lg:shadow-none pt-3 lg:pt-0`}>
-      <div className="hidden lg:flex h-16 shrink-0 items-center px-1"><Logo /></div>
+      <div className="hidden lg:flex h-16 shrink-0 items-center px-1">
+        <button onClick={() => onNavigate({ type: 'today' })} title="Go to Today" aria-label="EmailBot: go to Today"
+          className="rounded-xl -mx-1 px-1 py-1 hover:opacity-80 active:scale-[.98] transition">
+          <Logo />
+        </button>
+      </div>
       <button onClick={onCompose}
-        className="group mb-5 flex items-center gap-3 h-12 pl-4 pr-5 rounded-2xl ai-gradient text-on-ai text-[14px] font-semibold glow hover:brightness-110 hover:-translate-y-px transition active:scale-[.98] w-fit">
+        className="group mb-5 shrink-0 flex items-center gap-3 h-12 pl-4 pr-5 rounded-2xl ai-gradient text-on-ai text-[14px] font-semibold glow hover:brightness-110 hover:-translate-y-px transition active:scale-[.98] w-fit">
         <PenLine size={18} /> Compose
         <kbd className="ml-2 text-[10px] font-sans font-medium px-1.5 py-0.5 rounded bg-black/10 text-on-ai/80">C</kbd>
       </button>
@@ -62,10 +91,13 @@ export default function Sidebar({
       <div className="space-y-0.5">
         <Item icon={Sun} label="Today" active={is('today')} count={todayCount} tone="alert" iconClass="dot-3"
           onClick={() => onNavigate({ type: 'today' })} />
+        <Item icon={CalendarDays} label="Calendar" active={view.type === 'calendar'} onClick={() => onNavigate({ type: 'calendar' })} />
         {PRIMARY.map((f) => (
           <Item key={f.key} icon={f.icon} label={f.label} active={is('folder', f.key)}
             count={f.key === 'inbox' ? inboxUnread : 0} onClick={() => onNavigate({ type: 'folder', folder: f.key })} />
         ))}
+        <Item icon={Clock} label="Snoozed" active={view.type === 'snoozed'} count={snoozedCount} tone="muted" onClick={() => onNavigate({ type: 'snoozed' })} />
+        <Item icon={CalendarClock} label="Scheduled" active={view.type === 'scheduled'} count={scheduledCount} tone="muted" onClick={() => onNavigate({ type: 'scheduled' })} />
         <button onClick={() => setShowMore((m) => !m)} className="w-full h-9 flex items-center gap-3 pl-3 rounded-lg text-[14px] text-ink-3 hover:bg-raised hover:text-ink-2">
           <ChevronDown size={17} className={`transition-transform ${showMore ? 'rotate-180' : ''}`} /> {showMore ? 'Less' : 'More'}
         </button>
@@ -114,10 +146,9 @@ export default function Sidebar({
           onClick={() => onNavigate({ type: 'section', id: 'noise' })} />
       </div>
 
-      <div className="mt-auto pt-6 px-3">
-        <p className="text-[11px] text-ink-3 leading-relaxed">
-          Press <kbd className="px-1 rounded border border-line text-ink-2">?</kbd> for shortcuts
-        </p>
+      <div className="mt-auto pt-6 space-y-1">
+        <Item icon={Settings} label="Settings" active={view.type === 'settings'} onClick={() => onNavigate({ type: 'settings' })} />
+        <SyncStatus status={status} />
       </div>
     </nav>
   );

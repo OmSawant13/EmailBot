@@ -87,6 +87,64 @@
   --on-brand: #0f1013; --on-ai: #0f1013; --ai-1: #ffffff; --ai-2: #d8d8dc; --ai-3: #b8b9be;
   --ai-text-1: #ffffff; --ai-text-2: #dcdce0; --ai-text-3: #c2c3c8; --aurora-1: #50525a; --aurora-2: #3a3c43; --aurora-3: #44464e; }
 
+
+/* ================================================================== EmailBot (default)
+   One idea: the app stays quiet, and ONE warm colour shows up only where the assistant is
+   helping you (Compose, Today, due dates, AI answers, Ask, what's selected).
+   - Neutrals: the user's own cool white / #f2f4f6 sidebar. Normal mail stays plain.
+   - Saffron = "EmailBot is helping / this needs you". Bright fill with dark text (7.9:1),
+     a deeper saffron wherever it is used as text or an icon on white.
+   - Fixed meanings: coral = urgent/overdue, green = done, red + shield = scam (only).
+   - Sections are told apart by icon, not a rainbow of colours.
+   Dark: warm charcoal (not pure black), off-white text, a slightly softer saffron. */
+[data-palette="emailbot"] {
+  --brand: #ee8a30; --brand-hover: #e47b1f; --brand-soft: #fff2e5; --select: #fde5cd; --brand-ink: #a84d0a;
+  --on-brand: #1d1207; --on-ai: #1d1207;
+  --ai-1: #f6a04a; --ai-2: #ee8232; --ai-3: #e4662f;
+  --ai-text-1: #e07a26; --ai-text-2: #d45a1c; --ai-text-3: #b8401f;
+  --aurora-1: #ee8a30; --aurora-2: #f6b06a; --aurora-3: #fde5cd;
+}
+.dark[data-palette="emailbot"] {
+  --canvas: #171615; --surface: #1e1d1b; --glass: rgb(30 29 27 / 0.94);
+  --sidebar: #1b1a18; --raised: rgb(255 255 255 / 0.05); --sunken: rgb(255 255 255 / 0.075);
+  --line: rgb(255 255 255 / 0.085); --line-strong: rgb(255 255 255 / 0.14);
+  --ink: #ecebe8; --ink-2: #a9a6a1; --ink-3: #85827c;
+  --shadow-color: 0 0% 0%;
+  --brand: #f0913a; --brand-hover: #f5a55c; --brand-soft: rgb(240 145 58 / 0.14); --select: rgb(240 145 58 / 0.2); --brand-ink: #f7b57a;
+  --on-brand: #1a0f05; --on-ai: #1a0f05;
+  --ai-1: #f6a54e; --ai-2: #ee8237; --ai-3: #e5653a;
+  --ai-text-1: #ffd29a; --ai-text-2: #f6a54e; --ai-text-3: #ee7a3a;
+}
+/* Saffron as text/icon on white needs the deeper shade to stay readable. */
+[data-palette="emailbot"]:not(.dark) .text-brand { color: var(--brand-ink); }
+/* Sections: calm, same neutral chip for all (the icon tells them apart). */
+[data-palette="emailbot"] [class*="tint-"], .dark[data-palette="emailbot"] [class*="tint-"] { background: var(--sunken); color: var(--ink-2); }
+[data-palette="emailbot"] [class*="dot-"], .dark[data-palette="emailbot"] [class*="dot-"] { color: var(--ink-3); }
+/* Meaning colours. Due soon = "needs you" (saffron); urgent/overdue = coral. */
+[data-palette="emailbot"] .tone-urgent { background: #fde8e3; color: #b93a24; }
+[data-palette="emailbot"] .tone-soon { background: var(--brand-soft); color: var(--brand-ink); }
+[data-palette="emailbot"] .mark-urgent { background: #e5573d; }
+[data-palette="emailbot"] .mark-soon { background: var(--brand); }
+.dark[data-palette="emailbot"] .tone-urgent { background: rgb(229 87 61 / 0.18); color: #f7a08e; }
+.dark[data-palette="emailbot"] .mark-urgent { background: #e8654b; }
+
+/* Onboarding (Connect Gmail → Read mail → Pick sections) always looks the same, whatever theme or
+   colours the user picked: the EmailBot dark palette, locked here so the app theme can't change it. */
+.onboarding-theme {
+  color-scheme: dark;
+  --canvas: #171615; --surface: #1e1d1b; --glass: rgb(30 29 27 / 0.94);
+  --sidebar: #1b1a18; --raised: rgb(255 255 255 / 0.05); --sunken: rgb(255 255 255 / 0.075);
+  --line: rgb(255 255 255 / 0.085); --line-strong: rgb(255 255 255 / 0.14);
+  --ink: #ecebe8; --ink-2: #a9a6a1; --ink-3: #85827c;
+  --shadow-color: 0 0% 0%;
+  --brand: #f0913a; --brand-hover: #f5a55c; --brand-soft: rgb(240 145 58 / 0.14); --select: rgb(240 145 58 / 0.2); --brand-ink: #f7b57a;
+  --on-brand: #1a0f05; --on-ai: #1a0f05;
+  --ai-1: #f6a54e; --ai-2: #ee8237; --ai-3: #e5653a;
+  --ai-text-1: #ffd29a; --ai-text-2: #f6a54e; --ai-text-3: #ee7a3a;
+  background: var(--canvas); color: var(--ink);
+}
+.onboarding-theme .text-brand { color: var(--brand); }
+
 /* Category tints = Notion's tag colors (blue, purple, green, yellow, red, brown, pink). */
 .tint-0 { background: #ddebf1; color: #337ea9; } .tint-1 { background: #eae4f2; color: #9065b0; }
 .tint-2 { background: #ddedea; color: #448361; } .tint-3 { background: #fbf3db; color: #b5862a; }
@@ -233,6 +291,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: non
 @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes pop { from { opacity: 0; transform: translateY(6px) scale(0.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ticker { to { transform: translateX(-50%); } }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
@@ -250,3 +309,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: non
 /* Notion palette is flat: no decorative glow blob, no moving gradient border. */
 [data-palette="notion"] .ai-blob { display: none; }
 [data-palette="notion"] .ai-ring::before { display: none; }
+
+/* Scrollable without a visible bar (the morning brief cards). */
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }

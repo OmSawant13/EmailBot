@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   Star, Archive, Trash2, MailOpen, Mail, RotateCw, ChevronLeft, ChevronRight, ShieldAlert, FolderInput, Inbox, Undo2,
-  CalendarClock, Check, Minus,
+  CalendarClock, Check, Minus, Paperclip
 } from 'lucide-react';
 import { formatReceived, dueLabel, dueTone } from '../../lib/format';
 import { avatarTone, initials } from '../../lib/ui';
+import { formatWhen } from '../../lib/time';
 import { BADGE_ACTS } from '../../lib/kinds';
 import { KindBadge } from './SmartActions';
 
@@ -106,6 +107,11 @@ function Row({ t, selected, focused, onToggle, sectionMeta, showSection, onOpen,
           <span className={`sm:hidden ml-auto shrink-0 text-xs tabular-nums ${unread ? 'font-semibold text-brand' : 'text-ink-3'}`}>{formatReceived(t.date)}</span>
         </span>
         <span className="flex-1 min-w-0 flex items-center gap-1.5">
+          {t.risk && (
+            <span title={t.risk.reasons?.[0]} className={`shrink-0 inline-flex items-center gap-1 px-1.5 h-5 rounded-md text-[11px] font-semibold ${t.risk.level === 'danger' ? 'tone-urgent' : 'note-warn'}`}>
+              <ShieldAlert size={11} strokeWidth={2.4} /> {t.risk.level === 'danger' ? 'Likely scam' : 'Careful'}
+            </span>
+          )}
           {showSection && <SectionChip meta={sectionMeta} />}
           {BADGE_ACTS.has(t.kind) && <KindBadge kind={t.kind} label={t.facts?.label} />}
           <DueChip due={t.due} />
@@ -116,8 +122,11 @@ function Row({ t, selected, focused, onToggle, sectionMeta, showSection, onOpen,
         </span>
       </span>
 
-      <span className="hidden sm:flex items-center gap-2 shrink-0 w-20 justify-end">
-        <span className={`text-xs tabular-nums ${unread ? 'font-semibold text-ink' : 'text-ink-3'}`}>{formatReceived(t.date)}</span>
+      <span className="hidden sm:flex items-center gap-2 shrink-0 min-w-20 justify-end">
+        {t.files?.length > 0 && <Paperclip size={13} className="text-ink-3" aria-label="Has attachments" />}
+        {t.snoozeUntil
+          ? <span className="inline-flex items-center gap-1 text-xs text-ink-2 tabular-nums"><Clock size={12} /> {formatWhen(t.snoozeUntil)}</span>
+          : <span className={`text-xs tabular-nums ${unread ? 'font-semibold text-ink' : 'text-ink-3'}`}>{formatReceived(t.date)}</span>}
       </span>
       {hoverActions}
     </li>
@@ -164,7 +173,7 @@ const EMPTY_ART = (
 export default function ThreadList({
   threads, loading, error, banner, title, subtitle, emptyText, folder, showSection, sectionsById, sections,
   selection, setSelection, pageInfo, onPrev, onNext, onRefresh, onOpen, onAction, onMove, focusId,
-  subsections, activeSub, subCounts, onPickSub,
+  subsections, activeSub, subCounts, onPickSub, footer, onBulk,
 }) {
   const allSelected = threads.length > 0 && threads.every((t) => selection.has(t.id));
   const someSelected = !allSelected && threads.some((t) => selection.has(t.id));
@@ -190,9 +199,12 @@ export default function ThreadList({
         <div className="px-4 sm:px-5 pt-2 pb-1 flex gap-2 overflow-x-auto custom-scrollbar">
           {[{ id: null, name: 'All' }, ...subsections].map((s) => {
             const on = (activeSub || null) === s.id;
-            const n = s.id ? subCounts?.[s.id]?.total : null;
+            // Same number as the sidebar: unread (Gmail's convention). The total is in the tooltip and the list header.
+            const c = s.id ? subCounts?.[s.id] : null;
+            const n = c?.unread || 0;
+            const tip = [s.description, c ? `${c.total} mail${c.total === 1 ? '' : 's'} · ${c.unread} unread` : null].filter(Boolean).join('\n');
             return (
-              <button key={s.id || 'all'} onClick={() => onPickSub(s.id)} title={s.description}
+              <button key={s.id || 'all'} onClick={() => onPickSub(s.id)} title={tip || undefined}
                 className={`shrink-0 inline-flex items-center gap-1.5 h-8 px-3 rounded-full text-[13px] font-medium border transition
                   ${on ? 'bg-ink text-canvas border-ink' : 'bg-surface text-ink-2 border-line hover:border-line-strong hover:text-ink'}`}>
                 {s.name}
@@ -208,7 +220,15 @@ export default function ThreadList({
             onChange={() => setSelection(allSelected || someSelected ? new Set() : new Set(threads.map((t) => t.id)))} />
         </span>
         {ids.length === 0 ? (
-          <IconBtn icon={RotateCw} title="Refresh" onClick={onRefresh} className={loading ? '[&>svg]:animate-spin' : ''} />
+          <>
+            <IconBtn icon={RotateCw} title="Refresh" onClick={onRefresh} className={loading ? '[&>svg]:animate-spin' : ''} />
+            {onBulk && threads.length > 0 && (
+              <span className="flex items-center gap-1 ml-1">
+                <button onClick={() => onBulk('read')} className="h-8 px-2.5 rounded-lg text-xs font-medium text-ink-2 hover:bg-sunken hover:text-ink">Mark all read</button>
+                <button onClick={() => onBulk('archive')} className="h-8 px-2.5 rounded-lg text-xs font-medium text-ink-2 hover:bg-sunken hover:text-ink">Archive all</button>
+              </span>
+            )}
+          </>
         ) : (
           <div className="flex items-center gap-0.5 animate-[fade_.15s_ease-out]">
             <span className="text-xs font-semibold text-brand-ink bg-brand-soft rounded-md px-2 h-6 flex items-center mr-1 tabular-nums">{ids.length} selected</span>
@@ -263,6 +283,7 @@ export default function ThreadList({
             ))}
           </ul>
         )}
+        {threads.length > 0 && footer}
       </div>
     </div>
   );

@@ -3,10 +3,17 @@ import {
   ArrowLeft, Archive, Trash2, Mail, ShieldAlert, Reply, ReplyAll, Forward, Paperclip, Download, Star, Inbox, Check, Flag,
   ChevronDown, FileText, Image as ImageIcon, ChevronUp, ChevronDown as Down,
   ShieldCheck,
+  Clock,
+  MailMinus,
+  Info,
+  Bell,
 } from 'lucide-react';
-import { getThread, downloadAttachment, GmailNotConnectedError } from '../../api';
+import { getThread, downloadAttachment, keepSender, snoozeThread, unsubscribe, markSafe, setImportanceRule, removeImportanceRule, GmailNotConnectedError } from '../../api';
+import TimePicker from './TimePicker';
+import { UNDO_MS } from '../../lib/outbox';
+import { snoozePresets, formatWhen } from '../../lib/time';
 import { stripTrackers } from '../../lib/privacy';
-import { formatFull, formatReceived } from '../../lib/format';
+import { formatFull, formatReceived, actionExpired } from '../../lib/format';
 import { DueChip, Avatar } from './ThreadList';
 import SmartActions, { KindBadge } from './SmartActions';
 import { hasSmartActions } from '../../lib/kinds';
@@ -152,9 +159,76 @@ function SectionPicker({ value, options, onPick, remember, setRemember }) {
   );
 }
 
+// Scam shield: what looks wrong, in plain words, and what to do about it.
+// Is this mail important to you? Shows the call (AI's or yours) and lets you teach it per sender.
+function ImportanceLine({ thread, setThread, notify }) {
+  // The other person's latest mail: never offer a rule about yourself (your own sent replies are in the thread too).
+  const theirs = [...(thread.messages || [])].reverse().find((m) => !m.labelIds?.includes('SENT'));
+  const sender = theirs?.from;
+  if (!sender?.email || thread.category === 'noise') return null;
+  const who = sender.name || sender.email;
+  const high = thread.importance === 'high';
+  const set = async (level) => {
+    const before = { importance: thread.importance, gist: thread.gist, importanceBy: thread.importanceBy };
+    setThread((t) => ({ ...t, importance: level, importanceBy: 'you', gist: level === 'low' ? null : t.gist }));
+    try {
+      await setImportanceRule(sender.email, level);
+      notify({
+        message: level === 'low' ? `Mail from ${who} won’t be marked important` : `Mail from ${who} will always be important`,
+        undo: () => { setThread((t) => ({ ...t, ...before })); removeImportanceRule(sender.email).catch(() => {}); },
+      });
+    } catch (err) {
+      setThread((t) => ({ ...t, ...before }));
+      notify({ message: err.message, error: true });
+    }
+  };
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+      {high && (
+        <span className="inline-flex items-center gap-1.5 h-7 pl-2 pr-2.5 rounded-lg bg-brand-soft text-brand-ink font-semibold">
+          <Star size={12} fill="currentColor" /> Important{thread.gist ? `: ${thread.gist}` : ''}{thread.importanceBy === 'you' ? ' (your rule)' : ''}
+        </span>
+      )}
+      <button onClick={() => set(high ? 'low' : 'high')}
+        className="h-7 px-2.5 rounded-lg border border-line text-ink-2 font-semibold hover:text-ink hover:bg-raised">
+        {high ? 'Not important' : `Always important from ${who.length > 24 ? `${who.slice(0, 24)}…` : who}`}
+      </button>
+    </div>
+  );
+}
+
+function RiskBanner({ risk, onSpam, onSafe }) {
+  const danger = risk.level === 'danger';
+  return (
+    <div role="alert" className={`mx-4 sm:mx-6 mt-4 rounded-2xl px-4 py-3.5 ${danger ? 'tone-urgent' : 'note-warn'}`}>
+      <div className="flex items-start gap-3">
+        <ShieldAlert size={20} className="shrink-0 mt-0.5" />
+        <div className="flex-1 min-w-0">
+          <p className="text-sm font-semibold">{danger ? 'This looks like a scam' : 'Be careful with this mail'}</p>
+          <ul className="mt-1 space-y-0.5 text-[13px] leading-relaxed opacity-90 list-disc pl-4">
+            {risk.reasons.map((r) => <li key={r}>{r}</li>)}
+          </ul>
+          <p className="mt-1.5 text-[13px] opacity-90">Don&apos;t click its links, pay, or share an OTP or password. If it claims to be a company you know, contact them through their official app or website.</p>
+          <div className="mt-2.5 flex flex-wrap gap-2">
+            <button onClick={onSpam} className="h-8 px-3 rounded-lg bg-surface text-ink text-xs font-semibold border border-line hover:border-line-strong">Report spam</button>
+            <button onClick={onSafe} className="h-8 px-3 rounded-lg text-xs font-semibold hover:bg-surface/60">It&apos;s safe</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function ThreadView({
-  threadId, sectionsById, sections, gmailEmail, onBack, onAction, onMove, onDone, onNotConnected, notify, position, onPrev, onNext,
+  threadId, sectionsById, sections, gmailEmail, onBack, onAction, onMove, onDone, onNotConnected, notify, position, onPrev, onNext, onOpenThread, onRemind,
 }) {
+  const [snoozeOpen, setSnoozeOpen] = useState(false);
+  useEffect(() => {
+    const open = () => setSnoozeOpen(true);
+    window.addEventListener('mail:snooze', open);
+    return () => window.removeEventListener('mail:snooze', open);
+  }, []);
+  const [unsubState, setUnsubState] = useState('idle');
   const [thread, setThread] = useState(null);
   const [error, setError] = useState(null);
   const [expanded, setExpanded] = useState(new Set());
@@ -225,6 +299,7 @@ export default function ThreadView({
   }, [thread, reply]);
 
   const inInbox = thread?.labelIds?.includes('INBOX');
+  const canUnsubscribe = Boolean(thread?.messages?.some((m) => m.listUnsubscribe && !m.labelIds.includes('SENT')));
   const sectionOptions = sections ? [...sections.map((s) => sectionsById[s.id]), sectionsById.other, sectionsById.noise] : [];
   const collapsedCount = thread ? thread.messages.filter((m) => !expanded.has(m.id)).length : 0;
 
@@ -241,6 +316,24 @@ export default function ThreadView({
             <Btn icon={Mail} title="Mark as unread" onClick={() => act('unread')} />
             <Btn icon={Star} title={thread.starred ? 'Unstar (s)' : 'Star (s)'} onClick={() => act(thread.starred ? 'unstar' : 'star')}
               className={thread.starred ? 'text-[oklch(74%_0.1_80)] [&>svg]:fill-current' : ''} />
+            <span className="relative">
+              <Btn icon={Clock} title="Snooze (b)" onClick={() => setSnoozeOpen((o) => !o)} />
+              {onRemind && thread && <Btn icon={Bell} title="Remind me" onClick={() => onRemind({ id: threadId, subject: thread.subject })} />}
+              {snoozeOpen && (
+                <TimePicker title="Snooze until" presets={snoozePresets()} align="left" onClose={() => setSnoozeOpen(false)}
+                  onPick={async (until) => {
+                    setSnoozeOpen(false);
+                    try {
+                      await snoozeThread(threadId, until);
+                      notify({ message: `Snoozed until ${formatWhen(until)}`, undo: () => snoozeThread(threadId, null).catch(() => {}) });
+                      onBack({ removed: threadId });
+                    } catch (err) {
+                      if (err instanceof GmailNotConnectedError) onNotConnected();
+                      else notify({ message: err.message, error: true });
+                    }
+                  }} />
+              )}
+            </span>
           </>
         )}
         <div className="ml-auto flex items-center gap-1">
@@ -269,6 +362,10 @@ export default function ThreadView({
         )}
         {thread && (
           <div className="max-w-4xl mx-auto pb-10 animate-[fade_.2s_ease-out]">
+            {thread.risk && (
+              <RiskBanner risk={thread.risk} onSpam={() => act('spam')}
+                onSafe={() => { setThread((t) => ({ ...t, risk: null })); markSafe(threadId).catch(() => {}); notify({ message: 'Okay, no warning on this mail.' }); }} />
+            )}
             <div className="px-4 sm:px-6 pt-6 pb-3">
               <h1 className="font-display text-[26px] sm:text-[30px] leading-tight font-bold tracking-[-0.02em] text-ink">{thread.subject || '(no subject)'}</h1>
               <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-ink-3">
@@ -283,23 +380,65 @@ export default function ThreadView({
                   </span>
                 )}
               </div>
+              <ImportanceLine thread={thread} setThread={setThread} notify={notify} />
               {hasSmartActions(thread) && <div className="mt-3"><SmartActions t={{ ...thread, subject: thread.subject }} /></div>}
+              <WhyHere thread={thread} meta={sectionsById[thread.category]} />
+              {thread.sortedBy === 'marketing' && <MarketingNote sender={thread.messages[0]?.from} notify={notify} />}
+              {canUnsubscribe && (
+                <div className="mt-3 flex items-center gap-3 text-sm">
+                  <button disabled={unsubState !== 'idle'} onClick={async () => {
+                    setUnsubState('busy');
+                    try {
+                      const r = await unsubscribe(threadId);
+                      if (r.open) window.open(r.open, '_blank', 'noopener');
+                      setUnsubState('done');
+                      notify({ message: r.done ? 'Unsubscribed. Future mail from this sender goes to Noise.' : 'Opened the sender’s unsubscribe page. Future mail goes to Noise.' });
+                    } catch (err) {
+                      setUnsubState('idle');
+                      notify({ message: err.message, error: true });
+                    }
+                  }}
+                    className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-line text-xs font-semibold text-ink-2 hover:text-ink hover:border-line-strong disabled:opacity-60">
+                    <MailMinus size={14} /> {unsubState === 'busy' ? 'Unsubscribing…' : unsubState === 'done' ? 'Unsubscribed' : 'Unsubscribe'}
+                  </button>
+                  <span className="text-xs text-ink-3">One click, using the sender’s own unsubscribe link.</span>
+                </div>
+              )}
+              {thread.attachText && <AttachmentText text={thread.attachText} />}
             </div>
 
-            {thread.action && thread.actionTitle && (
+            {thread.action && thread.actionTitle && !thread.actionDone && actionExpired(thread) && (
+              <p className="mx-4 sm:mx-6 mb-3 flex items-center gap-2 text-xs text-ink-3">
+                <Flag size={13} className="shrink-0" />
+                <span>Was: {thread.actionTitle}{thread.due ? ` (${new Date(`${thread.due}T00:00`).toLocaleDateString([], { day: 'numeric', month: 'short' })})` : ''}. That&apos;s long past, so it&apos;s no longer on your to-do list.</span>
+              </p>
+            )}
+            {thread.action && thread.actionTitle && (thread.actionDone || !actionExpired(thread)) && (
               <div className={`mx-4 sm:mx-6 mb-3 flex items-center gap-3 rounded-2xl px-4 py-3 border transition
                 ${thread.actionDone ? 'bg-brand-soft border-transparent' : 'bg-raised border-line'}`}>
                 <span className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${thread.actionDone ? 'bg-brand text-on-brand' : 'tone-urgent'}`}>
                   {thread.actionDone ? <Check size={16} strokeWidth={2.6} /> : <Flag size={15} />}
                 </span>
                 <div className="flex-1 min-w-0">
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-3">{thread.actionDone ? 'Done' : 'Needs your attention'}</p>
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-3">
+                    {thread.actionDone ? (thread.autoDone ? (thread.autoDone.how === 'replaced' ? 'Replaced automatically' : 'Done automatically') : 'Done') : 'Needs your attention'}
+                  </p>
                   <p className="text-sm font-medium text-ink">{thread.actionTitle}</p>
+                  {thread.actionDone && thread.autoDone && (
+                    <p className="mt-0.5 text-xs text-ink-3">
+                      {thread.autoDone.why}
+                      {thread.autoDone.by && onOpenThread && (
+                        <> · <button onClick={() => onOpenThread(thread.autoDone.by)} className="font-semibold text-brand-ink hover:underline">
+                          See {thread.autoDone.how === 'replaced' ? 'the newer mail' : 'why'}
+                        </button></>
+                      )}
+                    </p>
+                  )}
                 </div>
                 <button onClick={() => { const done = !thread.actionDone; onDone({ id: threadId }, done); setThread((t) => ({ ...t, actionDone: done })); }}
                   className={`flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold transition
                     ${thread.actionDone ? 'text-brand-ink hover:bg-surface' : 'bg-surface text-ink-2 border border-line hover:border-brand hover:text-brand-ink'}`}>
-                  {thread.actionDone ? 'Undo' : <><Check size={14} /> Mark done</>}
+                  {thread.actionDone ? (thread.autoDone ? 'Not done' : 'Undo') : <><Check size={14} /> Mark done</>}
                 </button>
               </div>
             )}
@@ -319,8 +458,13 @@ export default function ThreadView({
 
             <div className="px-2 sm:px-4 pt-5">
               {reply ? (
-                <Composer key={reply.mode + reply.replyToMessageId} initial={reply} inline notify={notify}
-                  onClose={({ sent }) => { setReply(null); if (sent) getThread(threadId).then(setThread).catch(() => {}); }} />
+                <Composer key={reply.mode + reply.replyToMessageId + (reply.reopened || '')} initial={reply} inline notify={notify}
+                  onReopen={(restore) => setReply({ ...restore, reopened: Date.now() })}
+                  onClose={({ queued }) => {
+                    setReply(null);
+                    // Undo-send window, then show the sent reply in the conversation.
+                    if (queued) setTimeout(() => getThread(threadId).then(setThread).catch(() => {}), UNDO_MS + 2500);
+                  }} />
               ) : (
                 <div className="flex flex-wrap gap-2 sm:pl-2">
                   <Pill icon={Reply} k="r" onClick={() => startReply('reply')}>Reply</Pill>
@@ -332,6 +476,73 @@ export default function ThreadView({
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+// One line saying how this mail got its section, so the sorting can be trusted (and questioned).
+const WHY = {
+  ai: (m) => `Sorted into ${m} by AI, from what the mail says.`,
+  sender: (m) => `In ${m} because this sender’s other mail is there.`,
+  'sender-rule': (m) => `In ${m} because of your rule for this sender.`,
+  user: (m) => `You moved this to ${m}.`,
+  neighbours: (m) => `In ${m} because it’s like other mail there.`,
+  keywords: (m) => `In ${m} by keyword match (AI was busy). Move it if it’s wrong.`,
+  rule: () => 'One-time code or verification mail, kept out of your way.',
+};
+function WhyHere({ thread, meta }) {
+  const fn = WHY[thread.sortedBy];
+  if (!fn || !meta || thread.sortedBy === 'marketing') return null;
+  return (
+    <p className="mt-2 flex items-center gap-1.5 text-xs text-ink-3">
+      <Info size={12} /> {fn(meta.name)} Wrong? Change the section above.
+    </p>
+  );
+}
+
+// Why this mail is hidden in Noise, and a one-tap way to always show this sender.
+function MarketingNote({ sender, notify }) {
+  const [state, setState] = useState('idle');
+  const keep = async () => {
+    setState('busy');
+    try {
+      const r = await keepSender(sender.email);
+      setState('done');
+      notify({ message: r.resorting ? `Will always show ${sender.name || sender.email}. Re-sorting ${r.resorting} mail${r.resorting > 1 ? 's' : ''}…` : `Will always show ${sender.name || sender.email}.` });
+    } catch (err) {
+      setState('idle');
+      notify({ message: err.message, error: true });
+    }
+  };
+  if (!sender?.email) return null;
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-3 rounded-2xl bg-raised border border-line px-4 py-3 text-sm">
+      <ShieldCheck size={16} className="text-ink-3 shrink-0" />
+      <p className="flex-1 min-w-[220px] text-ink-2">
+        <span className="font-medium text-ink">Kept out of your way as marketing.</span>{' '}
+        Gmail files it under Promotions/Social and you don't usually open mail from this sender.
+      </p>
+      {state === 'done'
+        ? <span className="text-xs font-semibold text-brand-ink">Always shown from now on</span>
+        : <button onClick={keep} disabled={state === 'busy'} className="h-8 px-3 rounded-lg bg-surface border border-line text-xs font-semibold text-ink hover:border-line-strong disabled:opacity-60">
+            {state === 'busy' ? 'Saving…' : 'Always show this sender'}
+          </button>}
+    </div>
+  );
+}
+
+// What EmailBot read inside the attachments (posters, PDFs), so it's clear what it understood.
+function AttachmentText({ text }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="mt-3 rounded-2xl border border-line bg-surface">
+      <button onClick={() => setOpen((o) => !o)} className="w-full flex items-center gap-2 px-4 h-10 text-sm text-ink-2 hover:text-ink">
+        <FileText size={15} className="text-ink-3" />
+        <span className="font-medium">Text read from attachments</span>
+        <span className="text-xs text-ink-3">used for sorting, Today and search</span>
+        <span className="ml-auto text-xs text-ink-3">{open ? 'Hide' : 'Show'}</span>
+      </button>
+      {open && <pre className="px-4 pb-4 whitespace-pre-wrap font-sans text-[13px] leading-relaxed text-ink-2 max-h-72 overflow-y-auto custom-scrollbar">{text}</pre>}
     </div>
   );
 }

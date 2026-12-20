@@ -1,67 +1,97 @@
-// Near-instant new mail without any cloud setup.
-// While a user has the app open (a live Server-Sent Events connection), the server checks
-// Gmail's change history every POLL_MS. That costs ~2 quota units per check. When something
-// changed, it syncs just the newest inbox mail (marketing filter + sorting) and pushes an event
-// to every open tab. With no tab open, nothing is polled.
+// New mail, processed whether or not the app is open.
+// - While a user has the app open (a live Server-Sent Events connection): checked every LIVE_MS.
+// - Otherwise: a background loop checks every connected user every BACKGROUND_MS, so mail is
+//   read, sorted, rated and alerted (push / Telegram) even when no tab is open.
+// Each check asks Gmail's change history (~2 quota units); only when something changed does it sync
+// the newest inbox mail. Where the check stopped (historyId) is saved, so a restart misses nothing.
 const { getGmail, forgetConnection } = require('./gmailAccount');
 const { isAuthError } = require('./gmail');
 const { syncInbox } = require('./sync');
+const { alertNewMail } = require('./alerts');
 const store = require('./store');
 
-const POLL_MS = 15000;
+const LIVE_MS = 15000;
+const BACKGROUND_MS = 2 * 60 * 1000;
 const HEARTBEAT_MS = 25000;
-const watchers = new Map(); // uid -> { clients: Set(res), historyId, timer, busy }
+const watchers = new Map(); // uid -> { clients: Set(res), timer } — open tabs
+const busy = new Set(); // uids being checked right now (live and background share this)
 
 const send = (res, event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
-
-async function tick(uid) {
+function toTabs(uid, event, data) {
     const w = watchers.get(uid);
-    if (!w || w.busy) return;
-    w.busy = true;
+    if (w) for (const res of w.clients) send(res, event, data);
+}
+
+// One check for one user. Safe to call from anywhere; overlapping calls are skipped.
+async function checkForMail(uid) {
+    if (busy.has(uid)) return;
+    busy.add(uid);
     try {
         const gmail = await getGmail(uid);
-        if (!w.historyId) {
+        const profile = await store.getProfile(uid);
+        if (!profile.historyId) { // first time: remember where Gmail is right now
             const { data } = await gmail.users.getProfile({ userId: 'me' });
-            w.historyId = data.historyId;
+            await store.updateProfile(uid, { historyId: data.historyId });
             return;
         }
         let changed = false;
+        let next = profile.historyId;
         try {
             const { data } = await gmail.users.history.list({
-                userId: 'me', startHistoryId: w.historyId, maxResults: 100,
+                userId: 'me', startHistoryId: profile.historyId, maxResults: 100,
                 historyTypes: ['messageAdded', 'messageDeleted', 'labelAdded', 'labelRemoved'],
             });
             changed = Boolean(data.history?.length);
-            if (data.historyId) w.historyId = data.historyId;
+            if (data.historyId) next = data.historyId;
         } catch (err) {
             if (err.code !== 404) throw err;
             // Our starting point is too old for Gmail: resync once and start over from now.
             changed = true;
-            const { data } = await gmail.users.getProfile({ userId: 'me' });
-            w.historyId = data.historyId;
+            next = (await gmail.users.getProfile({ userId: 'me' })).data.historyId;
         }
-        if (!changed) return;
+        if (!changed) { if (next !== profile.historyId) await store.updateProfile(uid, { historyId: next }); return; }
 
         const before = new Set((await store.listMirror(uid, { fields: ['id'] })).map((d) => d.id));
-        const processed = await syncInbox(uid, gmail, { max: 25 });
+        const processed = await syncInbox(uid, gmail, { max: 100 }); // only changed threads are fetched; a burst of mail isn't cut off
+        await store.updateProfile(uid, { historyId: next }); // only after the mail is safely stored
         const fresh = (await store.listMirror(uid, { fields: ['subject', 'from', 'category', 'date'] }))
             .filter((d) => !before.has(d.id) && d.category !== 'noise')
             .slice(0, 5)
             .map((d) => ({ id: d.id, subject: d.subject, from: d.from, category: d.category }));
-        for (const res of w.clients) send(res, 'mail', { processed, fresh });
+        toTabs(uid, 'mail', { processed, fresh });
+        const alerts = await alertNewMail(uid).catch((err) => { console.warn('[Alerts]', err.message); return []; });
+        if (alerts.length) toTabs(uid, 'alert', { items: alerts });
     } catch (err) {
         if (isAuthError(err)) {
             // Gmail access was revoked or expired: forget it and ask the page to reconnect.
-            await forgetConnection(uid).catch(() => {});
-            for (const res of w.clients) send(res, 'gmail-disconnected', {});
-            clearInterval(w.timer);
-            watchers.delete(uid);
+            const gone = await forgetConnection(uid).catch(() => false);
+            if (gone) {
+                toTabs(uid, 'gmail-disconnected', {});
+                const w = watchers.get(uid);
+                if (w) { clearInterval(w.timer); watchers.delete(uid); }
+            }
             return;
         }
-        console.warn('[Live]', err.message);
+        console.warn('[Live]', uid.slice(0, 6), err.message);
     } finally {
-        w.busy = false;
+        busy.delete(uid);
     }
+}
+
+// Background: every connected user who has finished setup and has no tab open.
+let backgroundTimer = null;
+function startBackground() {
+    if (backgroundTimer) return;
+    const round = async () => {
+        for (const uid of store.allUserIds()) {
+            if (watchers.has(uid)) continue; // an open tab is already checking every few seconds
+            const [rec, profile] = await Promise.all([store.getGmailRecord(uid).catch(() => null), store.getProfile(uid)]);
+            if (!rec?.refreshToken || profile.setup?.state !== 'done') continue;
+            await checkForMail(uid);
+        }
+    };
+    backgroundTimer = setInterval(() => round().catch((err) => console.warn('[Background]', err.message)), BACKGROUND_MS);
+    setTimeout(() => round().catch(() => {}), 20000);
 }
 
 function subscribe(uid, req, res) {
@@ -74,13 +104,13 @@ function subscribe(uid, req, res) {
     res.write('retry: 10000\n\n');
     let w = watchers.get(uid);
     if (!w) {
-        w = { clients: new Set(), historyId: null, busy: false, timer: null };
+        w = { clients: new Set(), timer: null };
         watchers.set(uid, w);
-        w.timer = setInterval(() => tick(uid), POLL_MS);
-        tick(uid); // remember where Gmail is right now
+        w.timer = setInterval(() => checkForMail(uid), LIVE_MS);
+        checkForMail(uid);
     }
     w.clients.add(res);
-    send(res, 'ready', { pollSeconds: POLL_MS / 1000 });
+    send(res, 'ready', { pollSeconds: LIVE_MS / 1000 });
     const heartbeat = setInterval(() => res.write(': keep-alive\n\n'), HEARTBEAT_MS);
     req.on('close', () => {
         clearInterval(heartbeat);
@@ -92,4 +122,9 @@ function subscribe(uid, req, res) {
     });
 }
 
-module.exports = { subscribe };
+// Push any event to every open tab of this user (scheduler: snooze woke up, scheduled mail sent…).
+function notify(uid, event, data = {}) {
+    toTabs(uid, event, data);
+}
+
+module.exports = { subscribe, notify, checkForMail, startBackground };

@@ -39,10 +39,13 @@ function parseDuration(s = '') {
     }
     return ms;
 }
-async function waitForBudget(model, estimate) {
+// Thrown when an interactive request would have to wait longer than it may (the caller tries another model).
+class AiBusyError extends Error {}
+async function waitForBudget(model, estimate, maxWaitMs = Infinity) {
     const b = budget.get(model);
     if (!b || b.remaining >= estimate) return;
     const wait = b.resetAt - Date.now();
+    if (wait > maxWaitMs) throw new AiBusyError(`${model} busy for ${Math.ceil(wait / 1000)}s`);
     if (wait > 0) {
         console.warn(`[AI] waiting ${Math.ceil(wait / 1000)}s for Groq token budget`);
         await sleep(Math.min(wait + 250, 65000));
@@ -89,10 +92,11 @@ async function chat(messages, { model = TEXT_MODEL, background = false, ...opts 
 // asking for more is rejected outright). Requests are clamped to fit.
 const OUTPUT_CAP = { 'qwen/qwen3.8-27b': 950 };
 
-async function callGroq(messages, model, estimate, { json = false, temperature = 0, maxTokens = 4096, reasoningEffort = 'low' } = {}) {
+// maxWaitMs: how long an interactive caller is willing to wait for this model (background: no limit).
+async function callGroq(messages, model, estimate, { json = false, temperature = 0, maxTokens = 4096, reasoningEffort = 'low', maxWaitMs = Infinity } = {}) {
     if (OUTPUT_CAP[model]) maxTokens = Math.min(maxTokens, OUTPUT_CAP[model]);
     for (let attempt = 0; ; attempt++) {
-        await waitForBudget(model, estimate);
+        await waitForBudget(model, estimate, maxWaitMs);
         const res = await fetch(GROQ_URL, {
             method: 'POST',
             headers: { authorization: `Bearer ${process.env.GROQ_API_KEY}`, 'content-type': 'application/json' },
@@ -114,6 +118,7 @@ async function callGroq(messages, model, estimate, { json = false, temperature =
         // Rate limited: Groq says how long to wait. Retry a few times.
         if (res.status === 429 && attempt < 6) {
             const wait = Number(res.headers.get('retry-after')) * 1000 || 5000 * (attempt + 1);
+            if (wait > maxWaitMs) throw new AiBusyError(`${model} rate-limited for ${Math.ceil(wait / 1000)}s`);
             await sleep(Math.min(wait, 65000));
             continue;
         }
@@ -178,6 +183,7 @@ function dot(a, b) {
 }
 
 module.exports = {
+    AiBusyError,
     TEXT_MODEL, ANSWER_MODEL, EMBED_DIM,
     SORT_MODELS, aiEnabled, aiAvailable, aiStatus, chat, generateJSON, generateText, embed, dot, warmEmbeddings: extractor,
 };

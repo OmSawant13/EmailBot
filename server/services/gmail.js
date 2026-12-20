@@ -17,7 +17,14 @@ const FOLDERS = {
 // ---------------------------------------------------------------- utilities
 // Access revoked / expired (e.g. Google expires tokens of apps in "Testing" after 7 days):
 // stop immediately instead of skipping mail after mail.
-const isAuthError = (err) => [401, 403].includes(err?.code) || /invalid_grant|invalid_token|unauthorized_client/i.test(err?.message || '');
+// Access is gone (revoked, expired, scopes removed). A 403 for rate limits or quota is NOT this:
+// Gmail sends those during heavy syncs, and treating them as revoked used to disconnect people.
+const isAuthError = (err) => {
+    const status = err?.code || err?.response?.status;
+    const text = `${err?.message || ''} ${JSON.stringify(err?.response?.data || '')}`;
+    if (/rate ?limit|quota|userRateLimitExceeded|backendError/i.test(text)) return false;
+    return status === 401 || /invalid_grant|invalid_token|unauthorized_client|insufficient(Permissions| authentication scopes)/i.test(text);
+};
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Retries rate limits and Google hiccups (5xx) with backoff.
@@ -153,6 +160,16 @@ function extractParts(part, out = { html: '', text: '', attachments: [], inline:
     return out;
 }
 
+// Gmail's own verdict on whether the sender is who they claim to be (SPF / DKIM / DMARC).
+// Only Google's header counts: anything added earlier on the way can be forged by the sender.
+function parseAuth(headers = []) {
+    const ours = headers.filter((x) => /^authentication-results$/i.test(x.name) && /^\s*mx\.google\.com/i.test(x.value));
+    const v = ours[0]?.value;
+    if (!v) return null;
+    const pick = (k) => (v.match(new RegExp(`\\b${k}=(\\w+)`, 'i')) || [])[1]?.toLowerCase() || 'none';
+    return { spf: pick('spf'), dkim: pick('dkim'), dmarc: pick('dmarc') };
+}
+
 function parseMessage(msg, { full = false } = {}) {
     const h = headerMap(msg.payload?.headers);
     const labels = msg.labelIds || [];
@@ -175,6 +192,9 @@ function parseMessage(msg, { full = false } = {}) {
     return {
         ...base,
         replyTo: h['reply-to'] || '',
+        auth: parseAuth(msg.payload?.headers),
+        listUnsubscribe: h['list-unsubscribe'] || '',
+        listUnsubscribePost: h['list-unsubscribe-post'] || '',
         messageIdHeader: h['message-id'] || '',
         references: h.references || '',
         html: body.html,
@@ -425,6 +445,11 @@ async function saveDraft(gmail, fields) {
     return { draftId: data.id, messageId: data.message?.id };
 }
 
+async function sendDraft(gmail, draftId) {
+    const { data } = await withRetry(gmail, 100, () => gmail.users.drafts.send({ userId: 'me', requestBody: { id: draftId } }));
+    return { id: data.id, threadId: data.threadId };
+}
+
 async function deleteDraft(gmail, draftId) {
     await withRetry(gmail, 10, () => gmail.users.drafts.delete({ userId: 'me', id: draftId }));
 }
@@ -445,7 +470,7 @@ async function findDraft(gmail, messageId) {
 }
 
 module.exports = {
-    FOLDERS, parseAddress, parseAddressList, htmlToText, listSentRecipients, isAuthError,
+    FOLDERS, parseAddress, parseAddressList, htmlToText, listSentRecipients, isAuthError, sendDraft,
     listThreads, listThreadIds, getThread, getThreadsFull, getAttachment,
     applyAction, isAction, sendMessage, saveDraft, deleteDraft, findDraft, mapLimit,
 };

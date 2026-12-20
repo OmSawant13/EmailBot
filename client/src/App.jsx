@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence } from 'framer-motion';
 import { onAuthStateChanged, signInWithPopup, signInWithRedirect, getRedirectResult, signOut } from 'firebase/auth';
 import { auth, googleProvider } from './firebase';
 import * as api from './api';
@@ -6,7 +7,7 @@ import { GmailNotConnectedError } from './api';
 import { sectionMap } from './lib/sections';
 
 import Background from './components/Background';
-import LoginScreen from './components/LoginScreen';
+import Landing from './components/Landing';
 import TopBar from './components/mail/TopBar';
 import Sidebar from './components/mail/Sidebar';
 import ThreadList from './components/mail/ThreadList';
@@ -15,12 +16,23 @@ import TodayView from './components/mail/TodayView';
 import AskView from './components/mail/AskView';
 import Composer from './components/mail/Composer';
 import Toast from './components/mail/Toast';
+import NoiseBanner from './components/mail/NoiseBanner';
+import ScheduledView from './components/mail/ScheduledView';
+import CalendarView from './components/mail/CalendarView';
+import BriefStory from './components/mail/BriefStory';
+import CodeCard from './components/mail/CodeCard';
+import ReminderDialog from './components/mail/ReminderDialog';
+import ReminderAlert from './components/mail/ReminderAlert';
+import SettingsView from './components/mail/SettingsView';
+import { showMailNotification, showReminderNotification, chime } from './lib/notify';
+import { pushOnHere, registerWorker } from './lib/push';
+import { remember } from './lib/recent';
 import { ConnectGmail, SetupWizard, SectionEditor } from './components/mail/Setup';
 import { ShortcutsHelp } from './components/mail/Shortcuts';
 import { useShortcuts } from './lib/shortcuts';
 import { useTheme, usePalette, PALETTES } from './lib/theme';
 import CommandPalette from './components/mail/CommandPalette';
-import { Sun, Inbox, Star, Send, File as FileIcon, Mails, ShieldAlert, Trash2, PenLine, ListChecks, Keyboard, Moon, Monitor, RotateCw, Palette } from 'lucide-react';
+import { Sun, Inbox, Star, Send, File as FileIcon, Mails, ShieldAlert, Trash2, PenLine, ListChecks, Keyboard, Moon, Monitor, RotateCw, Palette, Settings, Clock, CalendarClock, CalendarDays, Bell } from 'lucide-react';
 
 const PAGE = 50;
 const SYNC_EVERY_MS = 2 * 60 * 1000;
@@ -97,12 +109,7 @@ export default function App() {
     return <div className="h-screen flex items-center justify-center bg-canvas"><div className="w-6 h-6 border-2 border-line-strong border-t-brand rounded-full animate-spin" /></div>;
   }
   if (!user) {
-    return (
-      <div className="min-h-screen w-full bg-canvas flex items-center justify-center p-4 overflow-hidden">
-        <Background />
-        <LoginScreen onLogin={handleLogin} loading={loggingIn} />
-      </div>
-    );
+    return <Landing onLogin={handleLogin} loading={loggingIn} />;
   }
   if (fatal) {
     return (
@@ -129,7 +136,22 @@ function Mailbox({ user, gmail, profile, setProfile, setGmail, onNotConnected })
   const sectionsById = useMemo(() => sectionMap(sections), [sections]);
 
   const [view, setView] = useState({ type: 'today' });
-  const [openId, setOpenId] = useState(null);
+  const [openId, setOpenId] = useState(() => new URLSearchParams(window.location.search).get('open'));
+  const [briefOpen, setBriefOpen] = useState(() => new URLSearchParams(window.location.search).has('brief'));
+  // Alerts open a mail: "?open=<id>" when a notification starts the app, or a message from the
+  // service worker when a tab is already open.
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    if (q.has('open') || q.has('brief')) window.history.replaceState(null, '', window.location.pathname + window.location.hash);
+    if (pushOnHere()) registerWorker().catch(() => {});
+    if (!('serviceWorker' in navigator)) return undefined;
+    const onMessage = (e) => {
+      if (e.data?.type === 'open-thread' && /^[\w-]{1,64}$/.test(e.data.id)) setOpenId(e.data.id);
+      if (e.data?.type === 'open-brief') setBriefOpen(true);
+    };
+    navigator.serviceWorker.addEventListener('message', onMessage);
+    return () => navigator.serviceWorker.removeEventListener('message', onMessage);
+  }, []);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [toast, setToast] = useState(null);
   const [composer, setComposer] = useState(null);
@@ -150,6 +172,51 @@ function Mailbox({ user, gmail, profile, setProfile, setGmail, onNotConnected })
   const [colors, setColors] = usePalette();
 
   const notify = useCallback((t) => setToast(t), []);
+
+  // Reminders: the "remind me" dialog, alerts on screen, and a tick to refresh the calendar.
+  const [reminderDraft, setReminderDraft] = useState(null); // { text, date, threadId, subject } while the dialog is open
+  const [alerts, setAlerts] = useState([]); // fired reminders waiting for Done / snooze
+  const [calTick, setCalTick] = useState(0);
+  const fireAlerts = useCallback((items) => {
+    if (!items?.length) return;
+    setAlerts((cur) => [...cur.filter((a) => !items.some((i) => i.id === a.id)), ...items]);
+    chime();
+    for (const r of items) showReminderNotification(`⏰ ${r.text}`, r.subject ? `About: ${r.subject}` : 'EmailBot reminder', () => {});
+  }, []);
+  // Missed while EmailBot was closed: show them now.
+  useEffect(() => {
+    api.listReminders().then(({ reminders }) => {
+      const now = Date.now();
+      fireAlerts(reminders.filter((r) => r.firedAt && !r.doneAt).map((r) => ({ ...r, missed: now - r.at > 10 * 60 * 1000 })));
+    }).catch(() => {});
+  }, [fireAlerts]);
+  const reminderDone = async (r) => {
+    setAlerts((cur) => cur.filter((a) => a.id !== r.id));
+    await api.updateReminder(r.id, { done: true }).catch(() => {});
+    setCalTick((x) => x + 1);
+  };
+  const reminderSnooze = async (r, at) => {
+    setAlerts((cur) => cur.filter((a) => a.id !== r.id));
+    await api.updateReminder(r.id, { at }).catch(() => {});
+    setToast({ message: `I’ll remind you again ${new Date(at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}` });
+    setCalTick((x) => x + 1);
+  };
+
+  // Sync status (sidebar footer) + counts for Snoozed / Scheduled.
+  const [status, setStatus] = useState(null);
+  const [snoozedCount, setSnoozedCount] = useState(0);
+  const [scheduledCount, setScheduledCount] = useState(0);
+  const loadCounts = useCallback(() => {
+    api.listSnoozed().then((r) => setSnoozedCount(r.total || 0)).catch(() => {});
+    api.listScheduled().then((r) => setScheduledCount(r.items?.length || 0)).catch(() => {});
+  }, []);
+  useEffect(() => {
+    const tick = () => { if (document.visibilityState === 'visible') api.getStatus().then(setStatus).catch(() => {}); };
+    tick();
+    loadCounts();
+    const t = setInterval(tick, 15000);
+    return () => clearInterval(t);
+  }, [loadCounts]);
   const closeToast = useCallback(() => setToast(null), []);
 
   const handleError = useCallback((err) => {
@@ -202,7 +269,36 @@ function Mailbox({ user, gmail, profile, setProfile, setGmail, onNotConnected })
           const where = sectionsRef.current[first.category]?.name;
           const more = data.fresh.length > 1 ? ` (+${data.fresh.length - 1} more)` : '';
           setToast({ message: `New${where ? ` in ${where}` : ''}: ${first.subject}${more}` });
+          // Desktop alert only for mail that matters (not Noise), when this tab isn't in view.
+          const real = data.fresh.filter((f) => f.category !== 'noise');
+          if (real.length && !pushOnHere()) showMailNotification(real.length > 1 ? `${real.length} new mails` : (real[0].from?.name || real[0].from?.email || 'New mail'), real[0].subject, () => setOpenId(real[0].id));
         }
+      });
+      // Something that matters arrived (push/Telegram got it too): say it in-app as well.
+      es.addEventListener('alert', (e) => {
+        const d = JSON.parse(e.data || '{}');
+        const a = d.items?.[0];
+        if (a) setToast({ message: d.items.length > 1 ? `${a.title} (+${d.items.length - 1} more)` : a.title });
+        loadOverview();
+      });
+      es.addEventListener('brief', () => {
+        setToast({ message: '☀️ Your morning brief is ready', action: { label: 'Play', run: () => setBriefOpen(true) }, duration: 12000 });
+      });
+      es.addEventListener('snooze-woke', (e) => {
+        const d = JSON.parse(e.data || '{}');
+        const n = d.items?.length || 1;
+        setToast({ message: n > 1 ? `${n} conversations are back from snooze` : `Back from snooze: ${d.items?.[0]?.subject || 'a conversation'}` });
+        loadOverview(); loadCounts(); setReloadTick((x) => x + 1);
+      });
+      es.addEventListener('reminder', (e) => {
+        const d = JSON.parse(e.data || '{}');
+        fireAlerts(d.items || []);
+        setCalTick((x) => x + 1);
+      });
+      es.addEventListener('scheduled-sent', (e) => {
+        const d = JSON.parse(e.data || '{}');
+        setToast({ message: d.count > 1 ? `${d.count} scheduled mails sent` : 'Scheduled mail sent' });
+        loadCounts();
       });
       // Gmail access was revoked or expired (e.g. a 7-day "Testing" token): show Reconnect.
       es.addEventListener('gmail-disconnected', () => { stopped = true; es.close(); onNotConnected(); });
@@ -214,7 +310,7 @@ function Mailbox({ user, gmail, profile, setProfile, setGmail, onNotConnected })
     };
     open();
     return () => { stopped = true; clearTimeout(retry); es?.close(); };
-  }, [loadOverview, onNotConnected]);
+  }, [loadOverview, onNotConnected, loadCounts, fireAlerts]);
 
   // After saving sections the server re-sorts in the background; refresh when it finishes.
   // While sorting, sections fill in bit by bit, so refresh what's on screen as it goes.
@@ -245,7 +341,7 @@ function Mailbox({ user, gmail, profile, setProfile, setGmail, onNotConnected })
   // ---------------------------------------------------------------- list loading
   const key = viewKey(view);
   useEffect(() => {
-    if (view.type === 'today' || view.type === 'ask') return undefined;
+    if (['today', 'ask', 'scheduled', 'settings', 'calendar'].includes(view.type)) return undefined;
     let cancelled = false;
     setList((l) => ({ ...l, loading: true, error: null }));
     (async () => {
@@ -253,7 +349,7 @@ function Mailbox({ user, gmail, profile, setProfile, setGmail, onNotConnected })
         let res;
         if (view.type === 'folder') {
           const r = await api.listThreads({ folder: view.folder, pageToken: page.tokens[page.index] });
-          res = { threads: r.threads, total: r.total, next: r.nextPageToken };
+          res = { threads: r.threads, total: r.total, next: r.nextPageToken, local: r.source === 'local' };
         } else if (view.type === 'search') {
           // "Best matches": instant, from the local copy (words + meaning). "All Gmail" (smart=true
           // here means Gmail mode) searches everything on Gmail; operators like from: always do.
@@ -264,6 +360,9 @@ function Mailbox({ user, gmail, profile, setProfile, setGmail, onNotConnected })
             const r = await api.listThreads({ folder: 'all', q: view.q, pageToken: page.tokens[page.index] });
             res = { threads: r.threads, total: r.total, next: r.nextPageToken };
           }
+        } else if (view.type === 'snoozed') {
+          const r = await api.listSnoozed();
+          res = { threads: r.threads, total: r.total, next: null };
         } else {
           const r = await api.listSection(view.id, page.index * PAGE, view.sub);
           res = { threads: r.threads, total: r.total, next: r.nextOffset };
@@ -288,6 +387,8 @@ function Mailbox({ user, gmail, profile, setProfile, setGmail, onNotConnected })
     setSidebarOpen(false);
     if (v.type === 'today') loadOverview();
     if (v.type !== 'search') setSmart(false);
+    if (v.type === 'search') remember('search', v.q);
+    if (v.type === 'ask') remember('ask', v.q);
   };
 
   const reload = () => {
@@ -328,13 +429,18 @@ function Mailbox({ user, gmail, profile, setProfile, setGmail, onNotConnected })
     }
   };
 
-  const doMove = async (ids, sectionId, rememberSender = false) => {
+  const doMove = async (ids, sectionId, rememberSender = false, { silent = false } = {}) => {
+    const from = Object.fromEntries(list.threads.filter((t) => ids.includes(t.id)).map((t) => [t.id, t.category]));
     try {
       for (const id of ids) await api.moveToSection(id, sectionId, rememberSender);
       if (view.type === 'section' && view.id !== sectionId) setList((l) => ({ ...l, threads: l.threads.filter((t) => !ids.includes(t.id)) }));
       else setList((l) => ({ ...l, threads: l.threads.map((t) => (ids.includes(t.id) ? { ...t, category: sectionId } : t)) }));
       setSelection(new Set());
-      setToast({ message: `Moved to ${sectionsById[sectionId]?.name}${rememberSender ? '. Future mails from this sender will go there too.' : ''}` });
+      const undo = async () => {
+        for (const id of ids) if (from[id] && from[id] !== sectionId) await api.moveToSection(id, from[id], false).catch(() => {});
+        setReloadTick((x) => x + 1); loadOverview();
+      };
+      if (!silent) setToast({ message: `Moved to ${sectionsById[sectionId]?.name}${rememberSender ? '. Future mails from this sender will go there too.' : ''}`, undo: Object.keys(from).length ? undo : undefined });
       loadOverview();
     } catch (err) {
       handleError(err);
@@ -358,15 +464,25 @@ function Mailbox({ user, gmail, profile, setProfile, setGmail, onNotConnected })
     try {
       await api.markDone(t.id, done);
       if (done) setToast({ message: 'Marked done', undo: () => markDone(t, false) });
-      else loadOverview();
+      loadOverview(); // moves it into "Done recently" (or back)
     } catch (err) {
       loadOverview();
       handleError(err);
     }
   };
 
+  // "Mark all read" / "Archive all" for the open section (or sub-section).
+  const bulk = async (action) => {
+    if (action === 'archive' && !window.confirm(`Archive every conversation in ${sectionsById[view.id]?.name || 'this section'}? They stay in All Mail.`)) return;
+    try {
+      const { count } = await api.bulkSection(view.id, action, view.sub);
+      setToast({ message: count ? `${action === 'read' ? 'Marked as read' : 'Archived'}: ${count} conversation${count === 1 ? '' : 's'}` : 'Nothing to do here' });
+      setReloadTick((x) => x + 1); loadOverview();
+    } catch (err) { handleError(err); }
+  };
+
   // ---------------------------------------------------------------- keyboard shortcuts
-  const listView = !openId && ['folder', 'search', 'section'].includes(view.type);
+  const listView = !openId && ['folder', 'search', 'section', 'snoozed'].includes(view.type);
   const moveFocus = (delta) => {
     const ts = list.threads;
     if (!ts.length) return;
@@ -388,7 +504,7 @@ function Mailbox({ user, gmail, profile, setProfile, setGmail, onNotConnected })
     if (key === 'palette') { setPalette((p) => !p); return true; }
     if (palette) return false; // the palette handles its own keys
     if (help) { if (key === 'Escape' || key === '?') setHelp(false); return true; }
-    if (composer || editing) return false;
+    if (composer || editing || reminderDraft) return false;
     const go = { 'g h': { type: 'today' }, 'g i': { type: 'folder', folder: 'inbox' }, 'g s': { type: 'folder', folder: 'starred' },
       'g t': { type: 'folder', folder: 'sent' }, 'g d': { type: 'folder', folder: 'drafts' }, 'g a': { type: 'folder', folder: 'all' } };
     if (go[key]) { navigate(go[key]); return true; }
@@ -401,6 +517,7 @@ function Mailbox({ user, gmail, profile, setProfile, setGmail, onNotConnected })
       case 'k': if (openId) openNeighbour(-1); else if (listView) moveFocus(-1); return true;
       case 'o': case 'Enter': { const t = !openId && focused(); if (t) { openThread(t); return true; } return false; }
       case 'x': if (listView && focusId) { setSelection((prev) => { const n = new Set(prev); if (n.has(focusId)) n.delete(focusId); else n.add(focusId); return n; }); return true; } return false;
+      case 'b': if (openId) { window.dispatchEvent(new CustomEvent('mail:snooze')); return true; } return false;
       case 'r': case 'a': case 'f':
         if (openId) { window.dispatchEvent(new CustomEvent('mail:reply', { detail: { r: 'reply', a: 'replyAll', f: 'forward' }[key] })); return true; }
         return false;
@@ -441,6 +558,11 @@ function Mailbox({ user, gmail, profile, setProfile, setGmail, onNotConnected })
     { id: 'compose', group: 'Actions', label: 'Compose new mail', icon: PenLine, hint: 'c', run: () => setComposer({ mode: 'new' }) },
     { id: 'sync', group: 'Actions', label: 'Check for new mail', icon: RotateCw, run: () => reload() },
     { id: 'sections', group: 'Actions', label: 'Edit sections', icon: ListChecks, run: () => setEditing(true) },
+    { id: 'settings', group: 'Go to', label: 'Settings', icon: Settings, keywords: 'rules data notifications account', run: () => navigate({ type: 'settings' }) },
+    { id: 'calendar', group: 'Go to', label: 'Calendar', icon: CalendarDays, keywords: 'month dates schedule', run: () => navigate({ type: 'calendar' }) },
+    { id: 'remind', group: 'Actions', label: 'New reminder', icon: Bell, keywords: 'remind alarm alert', run: () => setReminderDraft({}) },
+    { id: 'snoozed', group: 'Go to', label: 'Snoozed', icon: Clock, run: () => navigate({ type: 'snoozed' }) },
+    { id: 'scheduled', group: 'Go to', label: 'Scheduled', icon: CalendarClock, run: () => navigate({ type: 'scheduled' }) },
     { id: 'keys', group: 'Actions', label: 'Keyboard shortcuts', icon: Keyboard, hint: '?', run: () => setHelp(true) },
     { id: 'theme-dark', group: 'Theme', label: 'Dark theme', icon: Moon, keywords: 'appearance night', run: () => setTheme('dark') },
     { id: 'theme-light', group: 'Theme', label: 'Light theme', icon: Sun, keywords: 'appearance day', run: () => setTheme('light') },
@@ -470,17 +592,32 @@ function Mailbox({ user, gmail, profile, setProfile, setGmail, onNotConnected })
   let main;
   if (openId) {
     main = <ThreadView key={openId} threadId={openId} sections={sections} sectionsById={sectionsById} gmailEmail={gmail.email}
-      onBack={() => setOpenId(null)} onAction={doAction} onMove={doMove} onDone={markDone} onNotConnected={onNotConnected} notify={notify}
+      onBack={(r) => {
+        setOpenId(null);
+        if (r?.removed) { setList((l) => ({ ...l, threads: l.threads.filter((t) => t.id !== r.removed) })); loadCounts(); loadOverview(); }
+      }} onAction={doAction} onMove={doMove} onDone={markDone} onNotConnected={onNotConnected} notify={notify}
+      onOpenThread={(id) => setOpenId(id)}
+      onRemind={(t) => setReminderDraft({ text: t.subject, subject: t.subject, threadId: t.id })}
       position={openPos > -1 ? `${openPos + 1 + page.index * PAGE} of ${list.total || list.threads.length}` : null}
       onPrev={() => openNeighbour(-1)} onNext={() => openNeighbour(1)} />;
   } else if (view.type === 'today') {
     main = <TodayView user={user} overview={overview} loading={syncing} sections={sections} sectionsById={sectionsById}
-      onOpen={(t) => setOpenId(t.id)} onNavigate={navigate} onAsk={(q) => navigate({ type: 'ask', q })} onDone={markDone} />;
+      onOpen={(t) => setOpenId(t.id)} onNavigate={navigate} onAsk={(q) => navigate({ type: 'ask', q })} onDone={markDone}
+      onAddReminder={() => setReminderDraft({})} remindersKey={calTick} onBrief={() => setBriefOpen(true)} notify={notify} />;
+  } else if (view.type === 'calendar') {
+    main = <CalendarView initialDate={view.date} reloadKey={calTick} notify={notify} onOpen={(id) => setOpenId(id)}
+      onAddReminder={(d) => setReminderDraft(d)} />;
+  } else if (view.type === 'scheduled') {
+    main = <ScheduledView notify={notify} onChanged={loadCounts} />;
+  } else if (view.type === 'settings') {
+    main = <SettingsView gmailEmail={gmail.email} status={status} theme={theme} onTheme={setTheme} colors={colors} onColors={setColors}
+      onDisconnect={disconnect} notify={notify} onDeleted={() => { setGmail({ connected: false }); setProfile(null); }} />;
   } else if (view.type === 'ask') {
     main = <AskView key={view.q} question={view.q} onOpen={(s) => setOpenId(s.id)} onBack={() => navigate({ type: 'today' })}
       onAsk={(q) => navigate({ type: 'ask', q })} />;
   } else {
     const isSection = view.type === 'section';
+    const isSnoozed = view.type === 'snoozed';
     const banner = view.type === 'search' && (
       <div className="flex flex-wrap items-center gap-2 px-4 py-2.5 text-xs border-b border-line">
         <div className="flex p-0.5 rounded-lg bg-sunken">
@@ -495,24 +632,40 @@ function Mailbox({ user, gmail, profile, setProfile, setGmail, onNotConnected })
       </div>
     );
     const sectionMeta = isSection ? sectionsById[view.id] : null;
+    // End of the mail kept on this device: say so, and point to the rest in Gmail.
+    const atEnd = !list.loading && list.threads.length > 0 && !list.next
+      && (isSection || (view.type === 'folder' && view.folder === 'inbox' && list.local));
+    const footer = atEnd ? (
+      <div className="px-5 py-6 text-center text-sm text-ink-3">
+        {isSection ? 'That’s everything in this section from your recent mail.' : 'That’s all your recent mail kept here.'}{' '}
+        <button onClick={() => navigate({ type: 'folder', folder: 'all' })} className="font-semibold text-brand-ink hover:underline">
+          Older mail is in Gmail → open All Mail
+        </button>
+      </div>
+    ) : null;
+    const noiseBanner = isSection && view.id === 'noise'
+      ? <NoiseBanner notify={notify} onChanged={() => { setReloadTick((x) => x + 1); loadOverview(); }} />
+      : null;
     main = (
       <ThreadList
         subsections={isSection ? (profile.subsections?.[view.id] || []) : null}
         activeSub={isSection ? view.sub || null : null}
         subCounts={isSection ? overview?.sections?.[view.id]?.subs : null}
         onPickSub={(sub) => navigate({ type: 'section', id: view.id, ...(sub ? { sub } : {}) })}
-        title={isSection ? sectionMeta?.name : view.type === 'search' ? `“${view.q}”` : FOLDER_NAMES[view.folder]}
-        subtitle={isSection ? sectionMeta?.description : view.type === 'search' ? (smart ? 'Gmail search across all your mail (slower)' : 'Instant, from your recent mail: words and meaning') : null}
-        threads={list.threads} loading={list.loading} error={list.error} banner={banner}
+        title={isSection ? sectionMeta?.name : isSnoozed ? 'Snoozed' : view.type === 'search' ? `“${view.q}”` : FOLDER_NAMES[view.folder]}
+        subtitle={isSection ? sectionMeta?.description : isSnoozed ? 'Hidden until the time you picked, then back at the top of your inbox.' : view.type === 'search' ? (smart ? 'Gmail search across all your mail (slower)' : 'Instant, from your recent mail: words and meaning') : null}
+        threads={list.threads} loading={list.loading} error={list.error} banner={banner || noiseBanner} footer={footer}
         folder={view.type === 'folder' ? view.folder : null}
         showSection={!isSection && (view.type === 'search' || ['inbox', 'all', 'starred'].includes(view.folder))}
         sections={sections} sectionsById={sectionsById}
         selection={selection} setSelection={setSelection}
         pageInfo={pageInfo} onPrev={prevPage} onNext={nextPage} onRefresh={reload}
         onOpen={openThread} onAction={doAction} onMove={doMove} focusId={focusId}
+        onBulk={isSection ? bulk : undefined}
         emptyText={isSection
           ? (sorting ? `Sorting your mail… ${sectionMeta?.name || 'This section'} will fill in shortly.`
             : sectionMeta?.id === 'noise' ? 'No noise. Nice.' : `Nothing in ${sectionMeta?.name || 'this section'} yet.`)
+          : isSnoozed ? 'Nothing snoozed. Open a mail and press b (or the clock) to hide it until later.'
           : view.type === 'search' ? (smart ? 'No messages matched your search.' : 'Nothing in your recent mail. Try “All Gmail”.') : `No conversations in ${FOLDER_NAMES[view.folder] || 'this folder'}.`}
       />
     );
@@ -542,7 +695,8 @@ function Mailbox({ user, gmail, profile, setProfile, setGmail, onNotConnected })
       <Background />
       {sidebarOpen && <div className="lg:hidden fixed inset-0 z-30 bg-black/30 backdrop-blur-[1px] animate-[fade_.15s_ease-out]" onClick={() => setSidebarOpen(false)} />}
       <Sidebar open={sidebarOpen} view={view} sections={sections} sectionsById={sectionsById}
-        counts={overview?.counts || {}} inboxUnread={inboxUnread} todayCount={overview?.action?.length || 0}
+        status={status} snoozedCount={snoozedCount} scheduledCount={scheduledCount}
+        counts={overview?.counts || {}} inboxUnread={inboxUnread} todayCount={(overview?.action || []).filter((t) => t.horizon !== 'later').length}
         subsections={profile.subsections || {}} sectionStats={overview?.sections || {}}
         onNavigate={navigate} onCompose={() => setComposer({ mode: 'new' })} onEditSections={() => setEditing(true)} />
       <div className="relative flex-1 min-w-0 flex flex-col">
@@ -553,6 +707,7 @@ function Mailbox({ user, gmail, profile, setProfile, setGmail, onNotConnected })
         onSearch={(q) => navigate({ type: 'search', q })}
         onAsk={(q) => navigate({ type: 'ask', q })}
         onToggleSidebar={() => setSidebarOpen((o) => !o)}
+        onHome={() => navigate({ type: 'today' })}
         onEditSections={() => setEditing(true)}
         onShortcuts={() => setHelp(true)}
         onPalette={() => setPalette(true)}
@@ -566,8 +721,13 @@ function Mailbox({ user, gmail, profile, setProfile, setGmail, onNotConnected })
       </div>
       </div>
 
-      {composer && <Composer key={composer.draftId || 'new'} initial={composer} notify={notify}
-        onClose={({ sent }) => { setComposer(null); if (sent || view.folder === 'drafts' || view.folder === 'sent') setReloadTick((x) => x + 1); }} />}
+      {composer && <Composer key={composer.draftId || composer.reopenedAt || 'new'} initial={composer} notify={notify}
+        onReopen={(r) => setComposer({ ...r, reopenedAt: Date.now() })}
+        onClose={({ sent, queued, scheduled }) => {
+          setComposer(null);
+          if (scheduled) { loadCounts(); setToast({ message: 'Scheduled. See it under Scheduled.' }); }
+          if (sent || queued || view.folder === 'drafts' || view.folder === 'sent') setTimeout(() => setReloadTick((x) => x + 1), queued ? 9000 : 0);
+        }} />}
 
       {editing && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-[2px] flex items-center justify-center p-4 animate-[fade_.15s_ease-out]" onClick={() => setEditing(false)}>
@@ -590,6 +750,12 @@ function Mailbox({ user, gmail, profile, setProfile, setGmail, onNotConnected })
         <CommandPalette commands={commands} onClose={() => setPalette(false)}
           onSearch={(q) => navigate({ type: 'search', q })} onAsk={(q) => navigate({ type: 'ask', q })} />
       )}
+      {reminderDraft && <ReminderDialog initial={reminderDraft} notify={notify} onClose={() => setReminderDraft(null)}
+        onSaved={() => { setReminderDraft(null); setCalTick((x) => x + 1); }} />}
+      <ReminderAlert items={alerts} onDone={reminderDone} onSnooze={reminderSnooze}
+        onOpen={(r) => { setOpenId(r.threadId); reminderDone(r); }} />
+      <AnimatePresence>{briefOpen && <BriefStory onClose={() => setBriefOpen(false)} onOpen={(id) => setOpenId(id)} />}</AnimatePresence>
+      <CodeCard codes={overview?.codes} />
       <Toast toast={toast} onClose={closeToast} />
     </div>
   );

@@ -22,8 +22,8 @@ async function gmailError(req, res, err, fallback) {
     const reason = err.response?.data?.error || '';
     // Refresh token revoked or expired: forget it so the user is asked to reconnect.
     if (reason === 'invalid_grant' || status === 401) {
-        await forgetConnection(req.uid).catch(() => {});
-        return notConnected(res);
+        if (await forgetConnection(req.uid).catch(() => false)) return notConnected(res);
+        return res.status(503).json({ error: 'Gmail had a hiccup. Please try again.' });
     }
     if (status === 403) {
         const msg = err.message || '';

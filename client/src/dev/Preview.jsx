@@ -9,7 +9,12 @@ import CommandPalette from '../components/mail/CommandPalette';
 import Toast from '../components/mail/Toast';
 import { ShortcutsHelp } from '../components/mail/Shortcuts';
 import { SetupWizard, SectionEditor, ConnectGmail } from '../components/mail/Setup';
-import LoginScreen from '../components/LoginScreen';
+import Landing from '../components/Landing';
+import CalendarView from '../components/mail/CalendarView';
+import ReminderDialog from '../components/mail/ReminderDialog';
+import ReminderAlert from '../components/mail/ReminderAlert';
+import BriefStory from '../components/mail/BriefStory';
+import CodeCard from '../components/mail/CodeCard';
 import Background from '../components/Background';
 import { sectionMap } from '../lib/sections';
 import { useTheme, usePalette, PALETTES } from '../lib/theme';
@@ -23,6 +28,7 @@ const SECTIONS = [
 ];
 const day = 86400000;
 const now = Date.now();
+const PREVIEW_NOW = Date.now();
 const iso = (d) => new Date(now + d * day).toISOString().slice(0, 10);
 const T = (id, name, email, subject, snippet, extra = {}) => ({ id, from: { name, email }, subject, snippet, date: now - (extra.ago ?? 0) * 3600000, labelIds: ['INBOX'], count: 1, ...extra });
 const THREADS = [
@@ -35,8 +41,20 @@ const THREADS = [
   T('7', 'LinkedIn', 'jobs-noreply@linkedin.com', 'Aarav, 12 new jobs match your preferences', 'Software Engineer Intern at Stripe, Data Analyst at…', { category: 'internships', ago: 50 }),
   T('8', 'Arjun', 'arjun.k@gmail.com', 'Trip plan 🏔️', 'So are we doing Lonavala on the weekend or not??', { category: 'people', ago: 72, count: 4, senders: ['Arjun', 'me', 'Neha'] }),
 ];
+const OVERDUE = T('9', 'Exam Cell', 'exams@college.ac.in', 'Library fine reminder', 'Pay the pending library fine of Rs 150.',
+  { category: 'college', due: iso(-3), action: true, actionTitle: 'Pay library fine (Rs 150)', ago: 90, kind: 'pay', overdue: true });
+const DONE = [T('10', 'Prof. R. Mehta', 'mehta@college.ac.in', 'Submit DBMS assignment', '', { actionTitle: 'Submit DBMS assignment', action: true, actionDone: true })];
+const IMPORTANT = [
+  T('i1', 'Exam Cell', 'exams@college.ac.in', 'Result Declaration – Semester 5 (2026)', 'The results of Semester 5 have been declared…', { unread: true, category: 'college', ago: 1, importance: 'high', gist: 'Your Semester 5 results are out' }),
+  T('i2', 'Acme Careers', 'careers@acme.io', 'Update on your application', 'Unfortunately we will not be moving forward…', { category: 'internships', ago: 20, importance: 'high', gist: 'Acme did not move forward with your application' }),
+];
 const OVERVIEW = {
-  action: THREADS.filter((t) => t.action), people: THREADS.filter((t) => t.category === 'people' && t.unread),
+  important: IMPORTANT,
+  done: DONE,
+  action: [OVERDUE, ...THREADS.filter((t) => t.action)].map((t, k) => {
+    const n = t.due ? Math.round((new Date(`${t.due}T12:00`) - new Date(`${iso(0)}T12:00`)) / 86400000) : null;
+    return { ...t, horizon: n === null ? 'week' : n < 0 ? 'overdue' : n === 0 ? 'today' : n <= 7 ? 'week' : 'later', score: 1 - k * 0.05 };
+  }), people: THREADS.filter((t) => t.category === 'people' && t.unread),
   noiseToday: 23, counts: { college: 1, internships: 1, people: 1, noise: 87 }, synced: 300,
   sections: Object.fromEntries(['college', 'internships', 'events', 'people', 'other', 'noise'].map((id, k) => {
     const mine = THREADS.filter((t) => t.category === id);
@@ -106,20 +124,63 @@ export default function Preview() {
   const screen = screenName;
   const byId = sectionMap(SECTIONS);
   const [selection, setSelection] = useState(new Set(screen === 'select' ? ['2', '7'] : []));
+  const [ov, setOv] = useState(OVERVIEW); // ticking a card in the preview really removes it
+  const done = (t) => setOv((o) => ({ ...o, action: o.action.filter((x) => x.id !== t.id) }));
 
   if (screen === 'compare') return <Compare />;
-  if (screen === 'login') return <div className="min-h-screen bg-canvas flex items-center justify-center p-6 overflow-hidden"><Background /><LoginScreen onLogin={() => {}} /></div>;
+  if (screen === 'login') return <Landing onLogin={() => {}} />;
   if (screen === 'connect') return <ConnectGmail user={USER} onSignOut={() => {}} />;
   if (screen === 'setup') return <SetupWizard profile={{ setup: { state: 'syncing', done: 120, total: 300 } }} onDone={() => {}} onNotConnected={() => {}} />;
   if (screen === 'proposed') return <SetupWizard profile={{ setup: { state: 'proposed', source: 'ai', persona: 'engineering student in India', proposal: SECTIONS } }} onDone={() => {}} onNotConnected={() => {}} />;
 
-  const main = screen === 'list' || screen === 'select'
+  const CAL = [
+    { type: 'mail', id: 'a', date: '2026-12-15', time: '11:00', title: 'AnchorStone interview', label: 'Interview', from: 'Placements', task: true, done: true, place: 'Turbhe, Navi Mumbai' },
+    { type: 'mail', id: 'b', date: '2026-12-14', title: 'Resume submission deadline', task: true, done: false },
+    { type: 'mail', id: 'c', date: '2026-12-19', title: 'Apply for Software Dev Intern', task: true, done: false },
+    { type: 'reminder', id: 'r1', date: '2026-12-19', at: Date.parse('2026-12-19T18:00'), title: 'Call mom about fee', done: false },
+    { type: 'mail', id: 'd', date: '2026-12-22', time: '10:00', title: 'End-sem exam: DBMS', task: true, done: false },
+    { type: 'reminder', id: 'r2', date: '2026-12-22', at: Date.parse('2026-12-22T08:00'), title: 'Carry ID card', done: false },
+    { type: 'send', id: 's', date: '2026-12-21', at: Date.parse('2026-12-21T09:00'), title: 'Send: Weekly report', to: 'team@acme.com' },
+  ];
+  if (screen === 'codes') {
+    const t = Date.parse('2026-12-20T12:00:00');
+    return (
+      <div className="h-screen bg-canvas">
+        <CodeCard codes={[
+          { id: 'c1', code: '525277', service: 'Air Suvidha', expiresAt: PREVIEW_NOW + 17 * 60000, date: t },
+          { id: 'c2', code: 'G-482913', service: 'Google', expiresAt: PREVIEW_NOW + 4 * 60000, date: t },
+        ]} />
+      </div>
+    );
+  }
+  if (screen === 'brief' || screen === 'brief-quiet') {
+    const today = new Date().toISOString().slice(0, 10);
+    const full = {
+      date: today, greeting: 'Good morning, Om', quiet: false, week: 4, noise: 37,
+      summary: '2 important updates · 1 due today · 1 overdue · 2 things on your schedule · 1 scam blocked',
+      important: [{ id: 'i1', title: 'Your Semester 5 results are out', from: 'Exam Cell' }, { id: 'i2', title: 'Refund of ₹1,240 issued', from: 'Amazon' }],
+      dueToday: [{ id: 'd1', title: 'Submit DBMS assignment', time: '23:59', from: 'Prof. R. Mehta' }],
+      overdue: [{ id: 'o1', title: 'Pay library fine (Rs 150)', due: today }],
+      schedule: [{ id: 's1', type: 'reminder', time: '11:30', title: 'Call the bank' }, { id: 's2', type: 'event', time: '15:00', title: 'Round 2 interview with Acme', place: 'Google Meet' }],
+      scams: [{ id: 'x1', subject: 'Complete your onboarding', why: 'Asks ₹399 to start an internship' }],
+    };
+    const quiet = { ...full, quiet: true, summary: 'Nothing needs you today.', important: [], dueToday: [], overdue: [], schedule: [], scams: [], week: 0, noise: 12 };
+    const data = screen === 'brief' ? full : quiet;
+    return <BriefStory fetchBrief={() => Promise.resolve(data)} onClose={() => {}} onOpen={() => {}} />;
+  }
+  if (screen === 'reminder') return (
+    <div className="h-screen bg-canvas"><ReminderDialog initial={{ text: 'Pay hostel fee', subject: 'Fee reminder: Semester VI' }} onClose={() => {}} />
+      <ReminderAlert items={[{ id: 'x', text: 'Carry ID card to the exam hall', at: Date.parse('2026-12-22T08:00'), subject: 'End-sem timetable released', threadId: 't' }]} onDone={() => {}} onSnooze={() => {}} onOpen={() => {}} /></div>
+  );
+  const main = screen === 'calendar'
+    ? <CalendarView initialDate="2026-12-15" fetchItems={() => Promise.resolve({ items: CAL })} onOpen={() => {}} onAddReminder={() => {}} />
+    : screen === 'list' || screen === 'select'
     ? <ThreadList title="Internships" subtitle={SECTIONS[1].description} threads={THREADS}
       subsections={[{ id: 'interviews', name: 'Interviews' }, { id: 'offers', name: 'Offers & Onboarding' }, { id: 'alerts', name: 'Job Alerts' }]}
       activeSub={null} subCounts={{ interviews: { total: 31 }, offers: { total: 4 }, alerts: { total: 20 } }} onPickSub={() => {}} sections={SECTIONS} sectionsById={byId} showSection
       selection={selection} setSelection={setSelection} focusId="3" pageInfo={{ label: '1–8 of 157', hasPrev: false, hasNext: true }}
       onPrev={() => {}} onNext={() => {}} onRefresh={() => {}} onOpen={() => {}} onAction={() => {}} onMove={() => {}} emptyText="" />
-    : <TodayView user={USER} overview={OVERVIEW} sections={SECTIONS} sectionsById={byId} onOpen={() => {}} onNavigate={() => {}} onAsk={() => {}} onDone={() => {}} />;
+    : <TodayView onBrief={() => {}} user={USER} overview={ov} sections={SECTIONS} sectionsById={byId} onOpen={() => {}} onNavigate={() => {}} onAsk={() => {}} onDone={done} />;
 
   return (
     <div className="relative h-screen flex flex-col bg-canvas text-ink">
@@ -127,11 +188,11 @@ export default function Preview() {
       <TopBar className="relative z-10" user={USER} gmailEmail="aarav@example.com" theme={theme} onTheme={setTheme} colors={colors} onColors={setColors} onSearch={() => {}} onAsk={() => {}} onToggleSidebar={() => {}}
         onEditSections={() => {}} onShortcuts={() => {}} onPalette={() => {}} onDisconnect={() => {}} onLogout={() => {}} />
       <div className="relative z-10 flex-1 flex min-h-0">
-        <Sidebar open={false} view={screen === 'today' ? { type: 'today' } : { type: 'section', id: 'internships' }} sections={SECTIONS} sectionsById={byId}
+        <Sidebar open={false} view={screen === 'today' ? { type: 'today' } : screen === 'calendar' ? { type: 'calendar' } : { type: 'section', id: 'internships' }} sections={SECTIONS} sectionsById={byId}
           counts={OVERVIEW.counts} inboxUnread={3} todayCount={4}
           subsections={{ internships: [{ id: 'interviews', name: 'Interviews' }, { id: 'offers', name: 'Offers & Onboarding' }, { id: 'alerts', name: 'Job Alerts' }] }}
           sectionStats={{ internships: { subs: { interviews: { unread: 2 }, alerts: { unread: 5 } } } }} onNavigate={() => {}} onCompose={() => {}} onEditSections={() => {}} />
-        <main className={`flex-1 min-w-0 lg:mr-3 lg:mb-3 lg:rounded-[28px] overflow-hidden ${screen === 'today' || screen === 'palette' || screen === 'keys' ? '' : 'glass glass-edge'}`}>{main}</main>
+        <main className={`flex-1 min-w-0 lg:mr-3 lg:mb-3 lg:rounded-[28px] overflow-hidden ${screen === 'today' || screen === 'palette' || screen === 'keys' || screen === 'calendar' ? '' : 'glass glass-edge'}`}>{main}</main>
       </div>
       {screen === 'palette' && <CommandPalette onClose={() => {}} onSearch={() => {}} onAsk={() => {}}
         commands={[{ id: 't', group: 'Go to', label: 'Today', icon: Sun, iconClass: 'text-amber-500', hint: 'g h', run: () => {} },

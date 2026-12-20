@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { PALETTES } from '../../lib/theme';
-import { Menu, Search, Sparkles, X, LogOut, Unplug, ListChecks, Keyboard, Sun, Moon, Monitor, Command } from 'lucide-react';
+import { Menu, Search, Sparkles, X, LogOut, Unplug, ListChecks, Keyboard, Sun, Moon, Monitor, Command, History } from 'lucide-react';
+import { recent, forget } from '../../lib/recent';
 
 // A question ("…?" or starting with a question word) goes to Ask; anything else is a Gmail search.
 const isQuestion = (t) => /\?$/.test(t)
@@ -9,11 +10,8 @@ const isQuestion = (t) => /\?$/.test(t)
 export function Logo({ compact = false }) {
   return (
     <div className="flex items-center gap-2.5 select-none">
-      <div className="w-8 h-8 rounded-[10px] ai-gradient flex items-center justify-center glow">
-        <svg viewBox="0 0 24 24" className="w-[18px] h-[18px] text-on-ai" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-          <rect x="3.5" y="5.5" width="17" height="13" rx="3" /><path d="m4 8 8 5.5L20 8" />
-        </svg>
-      </div>
+      {/* The EmailBot logo: white mark on black. */}
+      <img src="/brand/logo-app.svg" alt="" className="w-8 h-8 rounded-[9px]" />
       {!compact && <span className="text-[19px] font-semibold tracking-tight text-ink">EmailBot</span>}
     </div>
   );
@@ -22,10 +20,11 @@ export function Logo({ compact = false }) {
 const THEMES = [{ id: 'system', icon: Monitor, label: 'Auto' }, { id: 'light', icon: Sun, label: 'Light' }, { id: 'dark', icon: Moon, label: 'Dark' }];
 
 export default function TopBar({
-  className = '', user, gmailEmail, initialQuery, theme, onTheme, colors, onColors, onSearch, onAsk, onToggleSidebar, onEditSections, onShortcuts, onPalette, onDisconnect, onLogout,
+  className = '', user, gmailEmail, initialQuery, theme, onTheme, colors, onColors, onSearch, onAsk, onToggleSidebar, onEditSections, onShortcuts, onPalette, onDisconnect, onLogout, onHome,
 }) {
   const [q, setQ] = useState(initialQuery || '');
   const [menu, setMenu] = useState(false);
+  const [history, setHistory] = useState(null); // recent searches + questions, shown on focus
   const menuRef = useRef(null);
 
   useEffect(() => {
@@ -49,7 +48,7 @@ export default function TopBar({
       <button onClick={onToggleSidebar} className="lg:hidden p-2.5 rounded-full hover:bg-raised text-ink-2" aria-label="Main menu">
         <Menu size={20} />
       </button>
-      <div className="lg:hidden"><Logo compact /></div>
+      <button onClick={onHome} className="lg:hidden rounded-lg active:scale-[.98]" aria-label="EmailBot: go to Today"><Logo compact /></button>
 
       <form onSubmit={submit} className="flex-1 max-w-[720px] relative group ml-1 sm:ml-2">
         <Search size={18} className="absolute z-10 left-4 top-1/2 -translate-y-1/2 text-ink-3 pointer-events-none" />
@@ -58,10 +57,30 @@ export default function TopBar({
           value={q}
           onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Escape') e.currentTarget.blur(); }}
+          onFocus={() => setHistory([...recent('search').map((t) => ({ t, ask: false })), ...recent('ask').map((t) => ({ t, ask: true }))].slice(0, 8))}
+          onBlur={() => setTimeout(() => setHistory(null), 150)}
+          autoComplete="off"
           placeholder="Search or ask anything"
           className="glass glass-edge w-full h-11 pl-11 pr-32 rounded-2xl text-[15px] text-ink placeholder:text-ink-3
             focus:outline-none focus:border-brand/50 focus:ring-4 focus:ring-brand/15 transition"
         />
+        {history?.length > 0 && !q.trim() && (
+          <div className="absolute z-40 left-0 right-0 top-[calc(100%+6px)] rounded-2xl border border-line bg-surface shadow-pop p-1.5 animate-[fade_.12s_ease-out]">
+            <div className="flex items-center justify-between px-2.5 pt-1 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-ink-3">
+              Recent
+              <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => { forget('search'); forget('ask'); setHistory([]); }}
+                className="normal-case tracking-normal font-medium hover:text-ink-2">Clear</button>
+            </div>
+            {history.map(({ t, ask }) => (
+              <button key={`${ask}-${t}`} type="button" onMouseDown={(e) => e.preventDefault()}
+                onClick={() => { setQ(t); setHistory(null); document.getElementById('search-input')?.blur(); (ask ? onAsk : onSearch)(t); }}
+                className="w-full flex items-center gap-3 h-9 px-2.5 rounded-lg text-sm text-ink-2 hover:bg-raised hover:text-ink text-left">
+                {ask ? <Sparkles size={15} className="text-ink-3 shrink-0" /> : <History size={15} className="text-ink-3 shrink-0" />}
+                <span className="truncate">{t}</span>
+              </button>
+            ))}
+          </div>
+        )}
         <div className="absolute z-10 right-1.5 top-1/2 -translate-y-1/2 flex items-center gap-1">
           {q ? (
             <button type="button" onClick={() => setQ('')} className="p-1.5 rounded-lg hover:bg-raised text-ink-3" aria-label="Clear search"><X size={16} /></button>

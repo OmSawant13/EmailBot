@@ -17,7 +17,7 @@ const router = express.Router();
 router.use(['/threads', '/messages', '/send', '/drafts'], verifyFirebaseToken, requireGmail);
 
 const ID = /^[a-zA-Z0-9_-]{1,64}$/;
-const SMART_FIELDS = ['category', 'action', 'actionTitle', 'actionDone', 'due', 'kind', 'facts', 'links', 'sub'];
+const SMART_FIELDS = ['category', 'action', 'actionTitle', 'actionDone', 'due', 'kind', 'facts', 'links', 'sub', 'sortedBy', 'attachText', 'files', 'risk', 'autoDone', 'importance', 'gist', 'importanceBy'];
 
 function withSmart(threads, mirror) {
     return threads.map((t) => {
@@ -33,7 +33,7 @@ function withSmart(threads, mirror) {
 // Paging tokens for mirror pages look like "m:<offset>". Other folders and searches use Gmail.
 const MIRROR_PAGE = 50;
 const LIST_FIELDS = ['subject', 'snippet', 'date', 'from', 'senders', 'count', 'unread', 'starred', 'labelIds',
-    'lastMessageId', 'historyId', ...SMART_FIELDS];
+    'lastMessageId', 'historyId', ...SMART_FIELDS.filter((f) => f !== 'attachText')]; // full attachment text only when a mail is opened
 
 router.get('/threads', async (req, res) => {
     const folder = gm.FOLDERS[req.query.folder] ? req.query.folder : 'inbox';

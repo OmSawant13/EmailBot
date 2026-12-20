@@ -1,11 +1,11 @@
 import { useEffect } from 'react';
 import { X, CheckCircle2, AlertCircle } from 'lucide-react';
 
-// Snackbar, bottom-left. toast: { message, undo?: () => void, error?: boolean }
+// Snackbar, bottom-left. toast: { message, undo?: () => void, action?: { label, run }, error?: boolean }
 export default function Toast({ toast, onClose }) {
   useEffect(() => {
     if (!toast) return undefined;
-    const t = setTimeout(onClose, toast.undo ? 6000 : 4000);
+    const t = setTimeout(onClose, toast.duration || (toast.undo || toast.action ? 6000 : 4000));
     return () => clearTimeout(t);
   }, [toast, onClose]);
 
@@ -18,6 +18,11 @@ export default function Toast({ toast, onClose }) {
         ? <AlertCircle size={16} className="text-warn shrink-0" />
         : <CheckCircle2 size={16} className="text-brand shrink-0" />}
       <span className="truncate">{toast.message}</span>
+      {toast.action && (
+        <button onClick={() => { toast.action.run(); onClose(); }} className="ml-1 px-2.5 h-8 rounded-lg font-semibold text-brand-ink hover:bg-brand-soft">
+          {toast.action.label}
+        </button>
+      )}
       {toast.undo && (
         <button onClick={() => { toast.undo(); onClose(); }} className="ml-1 px-2.5 h-8 rounded-lg font-semibold text-brand-ink hover:bg-brand-soft">
           Undo

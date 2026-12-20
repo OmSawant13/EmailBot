@@ -28,13 +28,14 @@ export function useTheme(initial) {
 
 // Accent color (one Radix accent over a shared neutral base), saved per browser.
 export const PALETTES = [
+  { id: 'emailbot', name: 'EmailBot', swatch: ['#ee8a30', '#ee8a30', '#ee8a30'] },
   { id: 'notion', name: 'Notion', swatch: ['#37352f', '#37352f', '#37352f'] },
   { id: 'clay', name: 'Clay', swatch: ['#c15f3c', '#c15f3c', '#c15f3c'] },
   { id: 'forest', name: 'Forest', swatch: ['#2f7d5b', '#2f7d5b', '#2f7d5b'] },
   { id: 'plum', name: 'Plum', swatch: ['#8a4d8e', '#8a4d8e', '#8a4d8e'] },
 ];
-const PKEY = 'emailbot-palette';
-export const DEFAULT_PALETTE = 'notion';
+const PKEY = 'emailbot-palette-v2'; // v2: new EmailBot theme is the default for everyone
+export const DEFAULT_PALETTE = 'emailbot';
 
 export function usePalette(initial) {
   const [palette, setPalette] = useState(() => {

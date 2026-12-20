@@ -1,6 +1,13 @@
-import { useRef, useState } from 'react';
-import { X, Minus, Maximize2, Paperclip, Trash2, Send, Loader2 } from 'lucide-react';
-import { sendMail, saveDraft, deleteDraft } from '../../api';
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { X, Minus, Maximize2, Minimize2, ChevronUp, Paperclip, Trash2, Send, Loader2, Clock, Sparkles } from 'lucide-react';
+import AiWriter from './AiWriter';
+
+const AI_START = { instruction: '', options: null, applied: false, history: [] };
+import { saveDraft, deleteDraft, scheduleSend } from '../../api';
+import { queueSend, UNDO_MS } from '../../lib/outbox';
+import { sendLaterPresets, formatWhen } from '../../lib/time';
+import TimePicker from './TimePicker';
 
 const readAsBase64 = (file) => new Promise((resolve, reject) => {
   const reader = new FileReader();
@@ -14,16 +21,28 @@ const fmtSize = (n) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math
 // One composer for new mail, reply, reply all, forward and drafts.
 // initial: { mode, to, cc, bcc, subject, body, quote, replyToMessageId, draftId, includeOriginalAttachments, originalAttachments }
 // inline = shown under a conversation; otherwise a floating Gmail-style window.
-export default function Composer({ initial, inline = false, onClose, notify }) {
+export default function Composer({ initial, inline = false, onClose, notify, onReopen }) {
+  const [laterOpen, setLaterOpen] = useState(false);
   const [to, setTo] = useState(initial.to || '');
   const [cc, setCc] = useState(initial.cc || '');
   const [bcc, setBcc] = useState(initial.bcc || '');
   const [showCc, setShowCc] = useState(Boolean(initial.cc || initial.bcc));
   const [subject, setSubject] = useState(initial.subject || '');
   const [body, setBody] = useState(initial.body || '');
-  const [files, setFiles] = useState([]);
+  const [files, setFiles] = useState(() => initial.files || []);
   const [busy, setBusy] = useState(false);
   const [minimized, setMinimized] = useState(false);
+  const [full, setFull] = useState(false); // full-screen writing
+  const [aiOpen, setAiOpen] = useState(false);
+  const [aiMemory, setAiMemory] = useState(AI_START);
+  const aiMode = initial.mode === 'reply' || initial.mode === 'replyAll' ? 'reply' : initial.mode === 'forward' ? 'forward' : 'new';
+  // Esc leaves full screen (it never closes the mail).
+  useEffect(() => {
+    if (!full) return undefined;
+    const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); setFull(false); } };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [full]);
   const fileRef = useRef(null);
   const draftId = useRef(initial.draftId || null);
 
@@ -40,15 +59,44 @@ export default function Composer({ initial, inline = false, onClose, notify }) {
     attachments: await Promise.all(files.map(async (f) => ({ filename: f.name, mimeType: f.type, data: await readAsBase64(f) }))),
   });
 
+  // Everything needed to reopen this composer exactly as it was (undo send).
+  const snapshot = () => ({
+    ...initial, to, cc, bcc, subject, body, files, draftId: draftId.current || initial.draftId,
+  });
+
+  // Undo send: the mail waits a few seconds in the outbox before it really leaves.
   const send = async () => {
+    if (!to.trim() && !cc.trim() && !bcc.trim()) return notify({ message: 'Please specify at least one recipient.' });
+    // Blanks left by the AI writer ("[reason]") must not go out by accident.
+    const blanks = [...new Set(`${subject}\n${body}`.match(/\[[^\]\n]{2,40}\]/g) || [])];
+    if (blanks.length && !window.confirm(`This email still has blanks to fill in: ${blanks.slice(0, 3).join(', ')}${blanks.length > 3 ? '…' : ''}\n\nSend it anyway?`)) return;
+    setBusy(true);
+    try {
+      const pl = await payload();
+      const restore = snapshot();
+      const cancel = queueSend(pl, {
+        onSent: () => notify({ message: 'Message sent' }),
+        onError: (err) => { notify({ message: `Not sent: ${err.message}`, error: true }); onReopen?.(restore); },
+      });
+      notify({ message: 'Sending…', undo: () => { cancel(); onReopen?.(restore); }, duration: UNDO_MS });
+      onClose({ queued: true });
+    } catch (err) {
+      notify({ message: err.message, error: true });
+      setBusy(false);
+    }
+  };
+
+  // Send later: saved as a Gmail draft now, sent by EmailBot at the chosen time.
+  const sendLater = async (time) => {
+    setLaterOpen(false);
     if (!to.trim() && !cc.trim() && !bcc.trim()) return notify({ message: 'Please specify at least one recipient.' });
     setBusy(true);
     try {
-      await sendMail(await payload());
-      notify({ message: 'Message sent' });
-      onClose({ sent: true });
+      await scheduleSend(await payload(), time);
+      notify({ message: `Scheduled for ${formatWhen(time)}` });
+      onClose({ scheduled: true });
     } catch (err) {
-      notify({ message: err.message });
+      notify({ message: err.message, error: true });
       setBusy(false);
     }
   };
@@ -107,14 +155,21 @@ export default function Composer({ initial, inline = false, onClose, notify }) {
     </>
   );
 
+  const aiPanel = aiOpen && (
+    <AiWriter mode={aiMode} to={to} subject={subject} body={body} context={(initial.quote || '').slice(0, 4000)} wide={full}
+      onApply={(r) => { if (r.subject && aiMode === 'new') setSubject(r.subject); setBody(r.body); }}
+      onClose={() => setAiOpen(false)} memory={aiMemory} setMemory={setAiMemory} />
+  );
+
   const bodyAndFooter = (
     <>
+      {aiPanel}
       <textarea
         value={body}
         onChange={(e) => setBody(e.target.value)}
         autoFocus={Boolean(initial.to) || inline}
         placeholder="Write your message…"
-        className={`w-full px-4 py-3 text-[14px] leading-relaxed text-ink bg-transparent focus:outline-none resize-none placeholder:text-ink-3 ${inline ? 'min-h-[160px]' : 'flex-1 min-h-[220px]'}`}
+        className={`w-full px-4 py-3 text-[14px] leading-relaxed text-ink bg-transparent focus:outline-none resize-none placeholder:text-ink-3 ${full ? 'flex-1 min-h-[300px] text-[15px] px-6' : inline ? 'min-h-[160px]' : 'flex-1 min-h-[220px]'}`}
       />
       {(files.length > 0 || initial.originalAttachments?.length > 0) && (
         <div className="px-4 pb-2 flex flex-wrap gap-2">
@@ -135,6 +190,19 @@ export default function Composer({ initial, inline = false, onClose, notify }) {
           className="flex items-center gap-2 h-10 pl-5 pr-4 rounded-xl bg-brand hover:bg-brand-hover text-on-brand text-sm font-semibold glow disabled:opacity-60 transition active:scale-[.98]">
           {busy ? <><Loader2 size={15} className="animate-spin" /> Sending</> : <>Send <Send size={14} /></>}
         </button>
+        <span className="relative">
+          <button onClick={() => setLaterOpen((o) => !o)} disabled={busy} title="Send later"
+            className="h-10 px-2.5 rounded-xl border border-line text-ink-3 hover:text-ink hover:border-line-strong disabled:opacity-60">
+            <Clock size={16} />
+          </button>
+          {laterOpen && (
+            <TimePicker title="Send later" presets={sendLaterPresets()} align="left" place="bottom-12" onPick={sendLater} onClose={() => setLaterOpen(false)} />
+          )}
+        </span>
+        <button onClick={() => setAiOpen((o) => !o)} title="Write with AI"
+          className={`h-10 px-3 rounded-xl text-sm font-semibold inline-flex items-center gap-1.5 transition ${aiOpen ? 'bg-brand-soft text-brand-ink' : 'text-ink-2 hover:text-ink hover:bg-raised'}`}>
+          <Sparkles size={16} /> <span className={full ? '' : 'hidden sm:inline'}>{aiMode === 'reply' ? 'Reply with AI' : 'Write with AI'}</span>
+        </button>
         <button onClick={() => fileRef.current?.click()} className="p-2 rounded-lg hover:bg-raised text-ink-3 hover:text-ink" title="Attach files">
           <Paperclip size={18} />
         </button>
@@ -146,12 +214,34 @@ export default function Composer({ initial, inline = false, onClose, notify }) {
     </>
   );
 
+  // Full screen: a large writing sheet over the app (for long mails and the AI drafts side by side).
+  if (full) {
+    return createPortal(
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-6 bg-black/35 backdrop-blur-sm animate-[pop_.15s_ease-out]" onKeyDown={sendShortcut}>
+        <div className="w-full h-full sm:h-[min(900px,94vh)] sm:max-w-4xl bg-surface sm:rounded-2xl border border-line shadow-pop flex flex-col overflow-hidden"
+          onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); addFiles(e.dataTransfer.files); }}>
+          <div className="h-12 shrink-0 flex items-center px-5 border-b border-line">
+            <span className="font-semibold text-ink truncate">{title}</span>
+            <div className="ml-auto flex items-center gap-0.5">
+              <button onClick={() => setFull(false)} className="p-1.5 rounded-md text-ink-3 hover:text-ink hover:bg-raised" title="Exit full screen (Esc)" aria-label="Exit full screen"><Minimize2 size={16} /></button>
+              <button onClick={close} disabled={busy} className="p-1.5 rounded-md text-ink-3 hover:text-ink hover:bg-raised" title="Save and close" aria-label="Save and close"><X size={17} /></button>
+            </div>
+          </div>
+          {fields}
+          {bodyAndFooter}
+        </div>
+      </div>,
+      document.body,
+    );
+  }
+
   if (inline) {
     return (
       <div className="rounded-2xl border border-line shadow-lift overflow-hidden bg-surface animate-[pop_.15s_ease-out]" onKeyDown={sendShortcut}>
         <div className="flex items-center px-4 pt-2.5 text-xs font-medium text-ink-3">
           {title}
-          <button onClick={close} className="ml-auto p-1 rounded-md hover:bg-raised" aria-label="Close"><X size={16} /></button>
+          <button onClick={() => setFull(true)} className="ml-auto p-1 rounded-md hover:bg-raised" title="Full screen" aria-label="Full screen"><Maximize2 size={14} /></button>
+          <button onClick={close} className="p-1 rounded-md hover:bg-raised" aria-label="Close"><X size={16} /></button>
         </div>
         {fields}
         {bodyAndFooter}
@@ -166,8 +256,11 @@ export default function Composer({ initial, inline = false, onClose, notify }) {
         onClick={() => setMinimized((m) => !m)}>
         <span className="truncate">{title}</span>
         <div className="ml-auto flex items-center" onClick={(e) => e.stopPropagation()}>
-          <button onClick={() => setMinimized((m) => !m)} className="p-1.5 rounded-md hover:bg-white/15 dark:hover:bg-black/10" aria-label="Minimize">
-            {minimized ? <Maximize2 size={14} /> : <Minus size={16} />}
+          <button onClick={() => setMinimized((m) => !m)} className="p-1.5 rounded-md hover:bg-white/15 dark:hover:bg-black/10" aria-label={minimized ? 'Open' : 'Minimize'}>
+            {minimized ? <ChevronUp size={16} /> : <Minus size={16} />}
+          </button>
+          <button onClick={() => { setMinimized(false); setFull(true); }} className="p-1.5 rounded-md hover:bg-white/15 dark:hover:bg-black/10" title="Full screen" aria-label="Full screen">
+            <Maximize2 size={14} />
           </button>
           <button onClick={close} disabled={busy} className="p-1.5 rounded-md hover:bg-white/15 dark:hover:bg-black/10" aria-label="Save and close"><X size={16} /></button>
         </div>

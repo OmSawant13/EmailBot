@@ -27,10 +27,21 @@ export function daysUntil(due) {
   return Math.round((new Date(y, m - 1, d).getTime() - startOfDay(Date.now())) / DAY);
 }
 
+// A task stops nagging after this: 2 weeks past its date, or 3 weeks old when it had no date.
+// (Same limit as the Today list on the server.)
+export const STALE_PAST_DUE_DAYS = 14;
+export const STALE_NO_DUE_DAYS = 21;
+export function actionExpired(t) {
+  if (!t) return false;
+  if (t.due) return daysUntil(t.due) < -STALE_PAST_DUE_DAYS;
+  return Boolean(t.date) && Date.now() - t.date > STALE_NO_DUE_DAYS * DAY;
+}
+
 export function dueLabel(due) {
   const n = daysUntil(due);
   if (n === null) return null;
-  if (n < 0) return 'Past';
+  if (n < -STALE_PAST_DUE_DAYS) return 'Past';
+  if (n < 0) return n === -1 ? '1d overdue' : `${-n}d overdue`;
   if (n === 0) return 'Today';
   if (n === 1) return 'Tomorrow';
   const [y, m, d] = due.split('-').map(Number);
@@ -39,7 +50,8 @@ export function dueLabel(due) {
 
 export function dueTone(due) {
   const n = daysUntil(due);
-  if (n === null || n < 0) return 'bg-sunken text-ink-3';
+  if (n === null || n < -STALE_PAST_DUE_DAYS) return 'bg-sunken text-ink-3';
+  if (n < 0) return 'tone-urgent';
   if (n <= 2) return 'tone-urgent';
   if (n <= 7) return 'tone-soon';
   return 'bg-sunken text-ink-2';
