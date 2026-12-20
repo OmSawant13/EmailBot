@@ -1,4 +1,4 @@
-# EmailBot
+# 📬 EmailBot
 
 **Never miss what matters in your inbox.**
 
@@ -6,40 +6,40 @@ EmailBot works on top of your Gmail. It reads your mail for you and tells you wh
 
 You keep using Gmail. Nothing moves out of it, nothing is deleted, and EmailBot never sends an email on its own.
 
-> **Status: pilot.** EmailBot works today and is being tested with a small group. See [What it can't do yet](#what-it-cant-do-yet) before relying on it.
+> 🧪 **Status: pilot.** EmailBot works today and is being tested with a small group. See [What it can't do yet](#-what-it-cant-do-yet) before relying on it.
 
 ---
 
-## Contents
+## 📑 Contents
 
-1. [The problem it solves](#the-problem-it-solves)
-2. [What you see when you open it](#what-you-see-when-you-open-it)
-3. [Features, one by one](#features-one-by-one)
-4. [How long things stay on your screen](#how-long-things-stay-on-your-screen)
-5. [Getting started](#getting-started)
-6. [Your data and privacy](#your-data-and-privacy)
-7. [How we check that it works](#how-we-check-that-it-works)
-8. [What it can't do yet](#what-it-cant-do-yet)
-9. [Questions people ask](#questions-people-ask)
-10. [For the person setting it up](#for-the-person-setting-it-up)
+1. [The problem it solves](#-the-problem-it-solves)
+2. [What you see when you open it](#-what-you-see-when-you-open-it)
+3. [Features, one by one](#-features-one-by-one)
+4. [How long things stay on your screen](#-how-long-things-stay-on-your-screen)
+5. [Getting started](#-getting-started)
+6. [Your data and privacy](#-your-data-and-privacy)
+7. [How we check that it works](#-how-we-check-that-it-works)
+8. [What it can't do yet](#-what-it-cant-do-yet)
+9. [Questions people ask](#-questions-people-ask)
+10. [For the person setting it up](#-for-the-person-setting-it-up)
 
 ---
 
-## The problem it solves
+## 🎯 The problem it solves
 
 Most inboxes are a long list where everything looks equally important. A job alert, a newsletter and your exam result all arrive the same way, so the important one gets buried. People end up either reading everything (slow) or skimming (and missing things).
 
 EmailBot reads every mail and answers three questions for you:
 
-1. **Does this matter to you?** (a result, an offer, money, a change to your plans)
-2. **Do you have to do something?** (submit, pay, reply, attend, and by when)
-3. **Is it safe?** (or is it trying to trick you)
+1. ⭐ **Does this matter to you?** (a result, an offer, money, a change to your plans)
+2. 📌 **Do you have to do something?** (submit, pay, reply, attend, and by when)
+3. 🛡 **Is it safe?** (or is it trying to trick you)
 
 It works the same way for a student, an office worker or a business owner. It learns the kinds of mail *you* get; nothing is set up for one type of person.
 
 ---
 
-## What you see when you open it
+## 👀 What you see when you open it
 
 The first screen is **Today**. From top to bottom:
 
@@ -58,30 +58,30 @@ On the left is the normal mail menu (Inbox, Sent, Drafts…), your **Calendar**,
 
 ---
 
-## Features, one by one
+## ✨ Features, one by one
 
-### 1. Sections made from your own mail
+### 🗂 1. Sections made from your own mail
 When you first connect Gmail, EmailBot reads your recent mail and suggests sections that fit you. A student might get *Exams & Results, Placements, Events*. A shop owner might get *Orders, Suppliers, Payments*. You can rename, change or add sections any time.
 
 Inside a section there are smaller groups too (for example *Hackathons*, *Workshops*, *Exams & Results*). The number next to each one is how many are **unread**.
 
-### 2. Important: things you should know
+### ⭐ 2. Important: things you should know
 Some mail asks nothing of you but matters a lot: "Your Semester 5 results are out", "Salary credited", "Your flight is cancelled", "Leave approved". These appear at the **top of Today** with a one-line summary, marked **New** until you open them.
 
 - Press **✓ Got it** to clear one.
 - Mail that only *looks* like a promotion is checked too. If it turns out to matter, it's shown with "found in Noise".
 
-### 3. Needs you: things you have to do
+### 📌 3. Needs you: things you have to do
 Deadlines, payments, forms, interviews and replies become cards with their date. Each card says what to do ("Submit DBMS assignment"), when, and from whom, with buttons like **Join**, **Open form** and **Add to calendar** when the mail has them.
 
 - **Tick ✓** when it's done. Nothing new jumps in to fill the gap.
 - **Done automatically:** if you already replied, sent the file, or a later mail confirms it ("payment received"), the card closes by itself and tells you why. You can undo that.
 - Dates are read from the day the mail was **sent**. An old mail saying "meeting today" is about that day, not today.
 
-### 4. Morning brief
+### ☀️ 4. Morning brief
 Every morning (8:00 AM by default, you can change it) EmailBot sends your day: what's important, what's due, what's on your schedule, and what it blocked. You get it as a notification or a Telegram message, and in the app as a story you tap through. On a quiet day it simply says "Nothing needs you today."
 
-### 5. Alerts on your phone and computer
+### 🔔 5. Alerts on your phone and computer
 When something important arrives, EmailBot tells you within a couple of minutes, **even when the app is closed**:
 
 - ⭐ Important news ("Your Sem 5 results are out")
@@ -89,25 +89,25 @@ When something important arrives, EmailBot tells you within a couple of minutes,
 - ⚠️ A likely scam
 
 Alerts can go to:
-- **Telegram** (on your phone)
-- **Browser notifications** (on a computer or an Android phone)
+- 📱 **Telegram** (on your phone)
+- 💻 **Browser notifications** (on a computer or an Android phone)
 
 Each mail alerts you only once. You choose what to be alerted about in **Settings → Alerts**.
 
-### 6. Scam shield
+### 🛡 6. Scam shield
 EmailBot checks whether a mail really comes from who it claims, whether links lead somewhere other than they say, and whether the mail asks for money, a fee, an OTP or a password. A likely scam gets a warning banner, and any "task" in it (like "pay ₹399 to start your internship") is held back. If it's actually fine, press **It's safe**.
 
 It stays quiet on normal mail from your own college or company, newsletters and well-known services.
 
-### 7. One-time codes (OTP)
+### 🔑 7. One-time codes (OTP)
 When a login or verification code arrives, a small card shows the code in the corner of the screen with a **Copy** button, for **20 minutes**. After that it disappears and the mail stays in Noise. Codes are **never** sent to Telegram, notifications or the brief, so your logins can't leak through another app.
 
-### 8. Calendar and reminders
+### 📅 8. Calendar and reminders
 The **Calendar** shows every date found in your mail (exams, interviews, deadlines, events), your own reminders and your scheduled emails. Tap any day to see its list.
 
 Set a reminder on any mail (the 🔔 button) or from Today (**+ Reminder**). At that time you get a pop-up with a sound (and an email to yourself if you choose). It stays until you press **Done** or **Remind me later**.
 
-### 9. Write with AI
+### ✍️ 9. Write with AI
 In Compose, press **✨ Write with AI** and describe the email in one line, for example *"ask my manager for leave on 24–26 Dec for a family function"*.
 
 - You get **3 drafts**: Formal, Short and Warm. Pick one and edit it freely.
@@ -119,20 +119,20 @@ In Compose, press **✨ Write with AI** and describe the email in one line, for 
 
 Compose also has a **full-screen** mode (⤢) for long emails.
 
-### 10. Ask your inbox
+### 🔍 10. Ask your inbox
 Type a question in the search bar and press **Ask**: *"When is my DBMS exam?"*, *"What did the bank say about my refund?"*. The answer comes from your own mail, with links to the mails it used. Hindi and Hinglish questions work too. Normal search also finds mail by meaning, not just exact words.
 
-### 11. Teach it
+### 🎓 11. Teach it
 EmailBot gets better as you correct it:
 
 - **Move a mail to another section**, and similar mail goes there next time (you can make it a rule for that sender).
 - On an Important card or inside a mail: **Not important** or **Always important** for that sender. Your choice always beats the AI. Telegram alerts have a 👎 *Not important* button too.
 - See and remove your rules in **Settings → Your rules**.
 
-### 12. Noise
+### 🔇 12. Noise
 Promotions, social media notifications and other bulk mail go to **Noise**, so they don't crowd your inbox. They're still there if you want them. A one-click **Unsubscribe** is offered when the sender supports it.
 
-### 13. Everyday email tools
+### 🧰 13. Everyday email tools
 Everything you'd expect from Gmail: reply, reply all, forward, attachments, archive, star, mark unread, search, plus:
 
 - **Snooze** a mail until later; it comes back to the top when it's time.
@@ -143,7 +143,7 @@ Everything you'd expect from Gmail: reply, reply all, forward, attachments, arch
 
 ---
 
-## How long things stay on your screen
+## ⏳ How long things stay on your screen
 
 Nothing is ever deleted. When something leaves Today, it's still in its section, in search, and (if it has a date) on the calendar. Older tasks are listed under **Older tasks** at the bottom of Today.
 
@@ -159,7 +159,7 @@ Nothing is ever deleted. When something leaves Today, it's still in its section,
 
 ---
 
-## Getting started
+## 🚀 Getting started
 
 1. **Open EmailBot and sign in with Google.**
 2. **Connect Gmail.** Google will ask for permission to read and manage your mail. This is needed to sort it, send replies and archive.
@@ -174,20 +174,20 @@ That's it. Open **Today** whenever you want to know what matters.
 
 ---
 
-## Your data and privacy
+## 🔒 Your data and privacy
 
 Plainly, here is what happens with your mail:
 
 - **A copy of your recent mail** (up to your newest 1,500 conversations) is kept on the EmailBot server so sorting, search and Ask are fast. Your mail stays in Gmail as it was.
 - **To understand a mail, its text is sent to an AI service (Groq).** That's how EmailBot knows what a mail says. Teams using this for work should check this with their IT department first.
 - **Your Gmail access key is stored encrypted.** Your Gmail password is never seen or stored.
-- **EmailBot never sends an email by itself.** Every email is sent only when you press Send (or at the time you scheduled).
-- **One-time codes never leave the app** (no Telegram, no notifications).
-- **Delete everything** in **Settings → Your data**. This removes all EmailBot data about you and disconnects Gmail. Your Gmail itself is not touched.
+- ✋ **EmailBot never sends an email by itself.** Every email is sent only when you press Send (or at the time you scheduled).
+- 🔑 **One-time codes never leave the app** (no Telegram, no notifications).
+- 🗑 **Delete everything** in **Settings → Your data**. This removes all EmailBot data about you and disconnects Gmail. Your Gmail itself is not touched.
 
 ---
 
-## How we check that it works
+## ✅ How we check that it works
 
 EmailBot is checked automatically every time it changes:
 
@@ -199,7 +199,7 @@ These checks are a good sign, but they're not a guarantee: AI can still make mis
 
 ---
 
-## What it can't do yet
+## 🚧 What it can't do yet
 
 Being honest about the current limits:
 
@@ -213,7 +213,7 @@ Being honest about the current limits:
 
 ---
 
-## Questions people ask
+## 💬 Questions people ask
 
 **Do I have to stop using Gmail?**
 No. EmailBot works on top of Gmail. Anything you do in one shows up in the other.
@@ -238,7 +238,7 @@ Yes, for reading mail and for Ask. Write with AI can also write in Hinglish.
 
 ---
 
-## For the person setting it up
+## 🔧 For the person setting it up
 
 This part is for whoever runs EmailBot. The technical design is described in [docs/TECHNICAL.md](docs/TECHNICAL.md) (parts of it describe an earlier version).
 
